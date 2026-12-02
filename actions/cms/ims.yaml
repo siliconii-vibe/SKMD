@@ -1,0 +1,74 @@
+# CMS 재고·판매 리포트(IMS API). 같은 호스트의 /ImsApi 로 가며 토큰 헤더 없이 쿠키 세션으로 응답한다(실제 요청 기록으로 확인).
+- id: cms.ims.stock
+  title: 재고 리포트(가용재고·평균단가)
+  site: cms
+  screen: /ImsReport/Stock
+  effect: read
+  verified: true
+  request:
+    method: GET
+    path: /ImsApi/api/get/report/stock/stocks
+    query:
+      comp_cd: CO000001
+      whouse_cd: "{whouse_cd:string}"
+      wh_cds: ""
+      brand_cd: ""
+      brand_nm: ""
+      barcode: ""
+      dept_cd: ""
+      prod_cd: "{prod_cd:string}"
+      prod_nm: ""
+      biz_gbn: ""
+      sales_rate: ""
+      sdt: ""
+      edt: ""
+      qty: "0"
+      qty_ob: O
+      amt: "0"
+      amt_ob: O
+      biz_curr: "1"
+      xrate: "1"
+      s_crdt_rate: ""
+      sku_status: ""
+      curr_lang: KOR
+  auth: { cookies: session, headers: { Accept: "application/json, text/javascript, */*; q=0.01" } }
+  response:
+    format: json
+    schema: { ResultCode: string, Data: [any] }
+    uses: [prod_cd, avail_qty, stock_ucost]
+  notes: 화면의 기본 조건(qty_ob=O, amt=0, amt_ob=O)까지 같게 보내야 같은 결과가 나온다. 응답 키는 대문자(ResultCode/Data).
+
+- id: cms.ims.sales-seq-prod
+  title: 매출순서-상품 리포트(최근 판매수량)
+  site: cms
+  screen: /ImsReport/SaleSeqProd
+  effect: read
+  verified: true
+  request:
+    method: GET
+    path: /ImsApi/api/get/report/sales/seq-prod
+    query:
+      sdt: "{sdt:string}"
+      edt: "{edt:string}"
+      comp_cd: CO000001
+      whouse_cd: "{whouse_cd:string}"
+      dept_cd: ""
+      cust_cd: ""
+      cust_nm: ""
+      ban_cds: ""
+      onoff_gbn: O
+      order_by: ""
+      order_seq: ""
+      brand_cd: ""
+      brand_nm: ""
+      cntry_nm: ""
+      cntry_cd: ""
+      biz_gbn: ""
+      prod_cd: "{prod_cd:string}"
+      prod_nm: ""
+      curr_lang: KOR
+  auth: { cookies: session, headers: { Accept: "application/json, text/javascript, */*; q=0.01" } }
+  response:
+    format: json
+    schema: { ResultCode: string, Data: [any] }
+    uses: [prod_cd, qtot]

@@ -2,14 +2,13 @@ import "server-only";
 // 모든 API 의 입구. 실행 전에 서버가 직접 확인한다 (화면 확인만 믿지 않는다):
 //  1) POST 는 x-local: 1 헤더 필수  2) Aside 정상 여부(ASIDE_DOWN / ASIDE_LOGIN_REQUIRED)  3) 필요한 사이트 로그인(CMS_LOGIN_REQUIRED / SK_LOGIN_REQUIRED)
 import { NextResponse } from "next/server";
-import { ensureHealthMonitor, getHealth, refreshHealth } from "./health";
-import { isFail, queueLength, type Fail, type Space } from "./aside";
+import { isFail, type Fail } from "./aside";
+import { loadCatalog } from "./catalog/loader";
 import { checkLogin } from "./login";
 import { ensureSession, freshLogin, setLogin, slotOf, startIdleCleaner, type Session, type Site, type Slot } from "./session";
 import { errorMessage, httpStatusFor, type ErrorCode } from "@/shared/errors";
-import { inJob } from "./swap";
 
-export type Ctx = { session: Session; slot: Slot; space: Space; key: string };
+export type Ctx = { session: Session; slot: Slot; key: string };
 
 export function fail(error: ErrorCode, detail?: string): Fail {
   return detail === undefined ? { error } : { error, detail };
@@ -28,19 +27,11 @@ export function bytesResponse(body: Buffer, headers: Record<string, string>): Ne
 
 const LOGIN_CODE: Record<Site, ErrorCode> = { cms: "CMS_LOGIN_REQUIRED", sk: "SK_LOGIN_REQUIRED" };
 
-/** Aside 상태 확인 (시작 시·1분마다 감시 중인 값). 아직 한 번도 안 봤으면 지금 본다. */
-export async function asideGate(): Promise<Fail | null> {
-  ensureHealthMonitor();
-  startIdleCleaner();
-  let h = getHealth();
-  if (h.checkedAt === 0) h = await refreshHealth();
-  return h.ok ? null : fail(h.code ?? "ASIDE_DOWN", h.detail);
-}
-
 export async function sessionCtx(): Promise<{ ctx: Ctx }> {
+  startIdleCleaner(); // 8시간 안 쓴 세션과 저장된 로그인 세션을 지운다
   const session = await ensureSession();
   const slot = slotOf(session);
-  return { ctx: { session, slot, space: slot.space, key: session.hash } };
+  return { ctx: { session, slot, key: session.hash } };
 }
 
 /** 필요한 사이트 로그인을 확인한다. 15초 안에 확인했거나 작업이 성공한 적이 있으면 다시 열지 않는다. */
@@ -59,15 +50,14 @@ export type RouteOpts = { needs: Site[]; post?: boolean };
 /** 로그인 필요 API 한 건을 실행한다. 작업 도중 로그인 화면으로 튕기면 그 작업만 해당 코드로 끝내고 상태를 갱신한다. */
 export async function runGuarded<T>(req: Request, opts: RouteOpts, run: (ctx: Ctx) => Promise<T | Fail>): Promise<NextResponse> {
   if (opts.post && req.headers.get("x-local") !== "1") return NextResponse.json({ error: "FORBIDDEN" }, { status: 403, headers: noStore });
-  const down = await asideGate();
-  if (down) return jsonResponse(down);
+  // 스타일코리안을 쓰는 기능은 검증된 카탈로그 액션이 있어야 한다(없으면 관리자 세션으로 대체하지 않고 멈춘다)
+  if (opts.needs.includes("sk") && !skReady()) return jsonResponse(fail("SK_CATALOG_MISSING"));
   const s = await sessionCtx();
   const gate = await requireLogin(s.ctx.slot, opts.needs);
   if (gate) return jsonResponse(gate);
   let r: T | Fail;
   try {
-    // Aside 가 필요한 작업은 직렬 대기열에서 한 건씩, 첫 Aside 호출 직전에 이 사용자의 세션을 넣고 끝나면 지운다(swap)
-    r = await inJob(s.ctx.slot, opts.needs, () => run(s.ctx));
+    r = await run(s.ctx);
   } catch (e) {
     console.error(errorMessage("BROWSER"), e instanceof Error ? e.message : e);
     r = fail("BROWSER");
@@ -81,10 +71,12 @@ export async function runGuarded<T>(req: Request, opts: RouteOpts, run: (ctx: Ct
   return jsonResponse(r);
 }
 
-export function queueSize(): number {
-  return queueLength();
-}
-
 export function badCode(cd: string): boolean {
   return !cd || cd.length > 60 || /[\x00-\x1f]/.test(cd);
+}
+
+/** 스타일코리안 읽기 액션(sk.product.search)이 실제 로그인으로 확인돼 카탈로그에 있는가 */
+function skReady(): boolean {
+  const a = loadCatalog().get("sk.product.search");
+  return !!a && a.verified;
 }

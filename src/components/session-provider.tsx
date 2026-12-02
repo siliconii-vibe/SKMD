@@ -2,7 +2,6 @@
 import * as React from "react";
 import { cancelLogin, getLoginStatus, logoutSite, pollLogin, startLogin, type LoginStatus } from "@/lib/api";
 import { useToast } from "@/components/ui/toast";
-import type { ErrorCode } from "@/shared/errors";
 import { ERR } from "@/shared/errors";
 
 // 로그인 체크리스트의 상태를 화면 전체가 공유한다. 화면 진입 시·탭으로 돌아올 때·[다시 확인]으로 갱신한다.
@@ -56,7 +55,6 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   const lockFor = React.useCallback((sites: ("cms" | "sk")[]): string | null => {
     if (!status) return error ? "서버 상태를 확인하지 못했습니다. 잠시 뒤 다시 시도해 주세요." : "로그인 상태를 확인하는 중입니다.";
-    if (!status.aside.ok) return ERR[(status.aside.code ?? "ASIDE_DOWN") as ErrorCode];
     for (const s of sites) {
       if (status[s] !== "ok") return s === "cms" ? ERR.CMS_LOGIN_REQUIRED : ERR.SK_LOGIN_REQUIRED;
     }

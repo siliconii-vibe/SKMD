@@ -1,0 +1,16 @@
+# 스타일코리안 어드민. 저장된 쿠키 2개만으로는 /api/v2/admin/auth/me 가 401 이라, 인증이 쿠키 외에 브라우저 저장소(localStorage 등)나 헤더에 있는 것으로 보인다.
+# 다시 로그인하면(저장 상태에 localStorage 포함) 아래 카탈로그를 채워 넣는다. 아직 확인되지 않은 항목은 verified: false.
+- id: sk.auth.me
+  title: 로그인 사용자 확인
+  site: sk
+  screen: /admin/products
+  effect: read
+  verified: false
+  request:
+    method: GET
+    path: /api/v2/admin/auth/me
+  auth:
+    cookies: session
+    token: 확인 필요 — 쿠키만으로는 401. 저장 상태의 localStorage/sessionStorage 에서 토큰 키를 찾아 헤더로 보내는지 발견 스크립트로 확인
+  response: { format: json }
+  notes: 헤드리스 Chrome 으로 /admin/products 를 열면 이 요청이 가고 쿠키만 있을 때 401 을 받는다.

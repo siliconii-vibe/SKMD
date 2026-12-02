@@ -6,9 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { cookies } from "next/headers";
 import { env } from "./env";
-import { asideSpace } from "./slots";
 import { deleteState } from "./session-store";
-import type { Space } from "./aside";
 
 export type Site = "cms" | "sk";
 export type SiteState = "ok" | "login" | "error" | "check";
@@ -22,17 +20,12 @@ export type Session = {
 };
 
 type PendingLogin = { startedAt: number };
-type Handoff = { method: "cookie"; ok: boolean; note: string; at: number };
-
 /** 사용자(세션)별 상태. 로그인 세션은 암호화 저장소(session-store)에 있고 여기에는 상태만 둔다. */
 export type Slot = {
   key: string; // 세션 해시 — 암호화 저장소 파일 이름·작업 소유자 구분
-  space: Space; // 모든 사용자가 같은 Aside 공간을 쓴다
   login: { cms: SiteLogin; sk: SiteLogin };
   pending: { cms?: PendingLogin; sk?: PendingLogin };
-  /** Aside 로 세션을 옮겨 쓸 수 있는지 시험한 결과(사이트별) — 쿠키 값은 담지 않는다 */
-  handoff: { cms?: Handoff; sk?: Handoff };
-  /** 저장한 세션으로 서버가 직접 HTTP 요청이 되는지 점검한 결과 */
+  /** 저장한 세션으로 서버가 직접 요청이 되는지 점검한 결과(사이트별 설명) */
   http: { cms?: { ok: boolean; note: string }; sk?: { ok: boolean; note: string } };
 };
 
@@ -110,14 +103,13 @@ export async function ensureSession(): Promise<Session> {
   return s;
 }
 
-/** 이 세션의 상태. 개발 모드(운영자 세션)는 모든 접속이 하나를 공유한다. */
+/** 이 세션(사용자)의 상태 */
 export function slotOf(s: Session): Slot {
   const st = store();
-  const key = env.devOperator ? "operator" : s.hash;
+  const key = s.hash;
   let slot = st.slots.get(key);
   if (!slot) {
-    slot = { key, space: asideSpace(), login: { cms: emptyLogin(), sk: emptyLogin() }, pending: {}, handoff: {}, http: {} };
-    if (env.devOperator) slot.space = { id: "operator", incognito: false };
+    slot = { key, login: { cms: emptyLogin(), sk: emptyLogin() }, pending: {}, http: {} };
     st.slots.set(key, slot);
   }
   return slot;

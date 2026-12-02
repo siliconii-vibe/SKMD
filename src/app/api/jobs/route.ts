@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { asideGate, badCode, fail, jsonResponse, requireLogin, sessionCtx } from "@/server/guard";
+import { badCode, fail, jsonResponse, requireLogin, sessionCtx } from "@/server/guard";
+import { loadCatalog } from "@/server/catalog/loader";
 import { dismissJob, listJobs, startBundleJob } from "@/server/jobs";
 
 export const runtime = "nodejs";
@@ -17,10 +18,9 @@ export async function POST(req: Request) {
   const u = new URL(req.url);
   const cd = (u.searchParams.get("prod_cd") || "").trim();
   if (u.searchParams.get("kind") !== "bundle" || badCode(cd)) return jsonResponse(fail("BAD_REQUEST"));
-  const down = await asideGate();
-  if (down) return jsonResponse(down);
   const { ctx } = await sessionCtx();
   const gate = await requireLogin(ctx.slot, ["cms", "sk"]); // 서버가 다시 확인한다
+  if (!gate && !loadCatalog().get("sk.product.search")?.verified) return jsonResponse(fail("SK_CATALOG_MISSING"));
   if (gate) return jsonResponse(gate);
   const job = startBundleJob(ctx, cd, u.searchParams.get("submit") === "1");
   return NextResponse.json({ job }, { headers: noStore });

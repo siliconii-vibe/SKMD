@@ -4,9 +4,8 @@ import "server-only";
 //  GET  /api/login/wait?site=      로그인 탭 확인(화면이 3초마다, 최대 5분)
 //  POST /api/login/cancel?site=    취소(탭 닫기)
 import { NextResponse } from "next/server";
-import { asideGate, fail, jsonResponse } from "./guard";
+import { jsonResponse } from "./guard";
 import { beginLogin, cancelLogin, pollLogin } from "./login";
-import { env } from "./env";
 import { ensureSession, slotOf, type Site } from "./session";
 
 const noStore = { "Cache-Control": "no-store" };
@@ -14,9 +13,6 @@ export const parseSite = (v: string | null): Site | null => (v === "cms" || v ==
 
 export async function startRoute(req: Request, site: Site): Promise<NextResponse> {
   if (req.headers.get("x-local") !== "1") return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
-  if (env.devOperator) return jsonResponse(fail("FORBIDDEN", "개발용 운영자 세션에서는 사용자 로그인을 쓰지 않습니다"));
-  const down = await asideGate();
-  if (down) return jsonResponse(down);
   const r = await beginLogin(slotOf(await ensureSession()), site);
   return jsonResponse(r);
 }

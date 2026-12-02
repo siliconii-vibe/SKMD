@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { asideGate, fail, jsonResponse } from "@/server/guard";
+import { fail, jsonResponse } from "@/server/guard";
 import { logout } from "@/server/lifecycle";
 import { ensureSession } from "@/server/session";
 
@@ -10,8 +10,6 @@ export async function POST(req: Request) {
   if (req.headers.get("x-local") !== "1") return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
   const site = new URL(req.url).searchParams.get("site");
   if (site !== "cms" && site !== "sk") return jsonResponse(fail("BAD_REQUEST"));
-  const down = await asideGate();
-  if (down) return jsonResponse(down);
   const r = logout(await ensureSession(), site);
   return r ? jsonResponse(r) : NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
 }

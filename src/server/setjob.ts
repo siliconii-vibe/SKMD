@@ -1,8 +1,7 @@
 import "server-only";
 // 세트코드 전체조회: 스타일코리안 어드민(수기관리 Y, 판매중 Y/N 선택) ∩ CMS 세트상품.
 // 오래 걸려서 백그라운드 작업으로 돌리고 화면이 진행률을 폴링한다. 작업은 사용자(세션)별로 하나씩.
-import { isFail, jobStore, type Fail } from "./aside";
-import { inJob } from "./swap";
+import { isFail, type Fail } from "./aside";
 import * as C from "./cms";
 import * as K from "./sk";
 import type { Ctx } from "./guard";
@@ -49,9 +48,7 @@ async function runSetJob(ctx: Ctx, onSale: string, brand: string | null): Promis
 export function startSetJob(ctx: Ctx, onSale: string, brand: string | null): { started: true } | Fail {
   const cur = jobs.get(ctx.key);
   if (cur && cur.state === "running") return { error: "BUSY" };
-  // 요청 처리 작업(inJob)이 끝나도 계속 도는 백그라운드 작업이므로, 요청의 작업 범위에서 떼어 내 별도 작업으로 대기열에 넣는다.
-  // 이 작업이 도는 동안 대기열을 점유하고 그 시작과 끝에서 이 사용자의 세션을 Aside 에 넣고 지운다.
-  jobStore.exit(() => { void inJob(ctx.slot, ["cms", "sk"], () => runSetJob(ctx, onSale, brand).then(() => ({ ok: true }))); });
+  void runSetJob(ctx, onSale, brand);
   return { started: true };
 }
 

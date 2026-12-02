@@ -50,8 +50,6 @@ const q = (o: Record<string, string | number | boolean | undefined>) =>
 export type SiteLoginState = "ok" | "login" | "error" | "check";
 export type LoginStatus = {
   cms: SiteLoginState; sk: SiteLoginState; cmsUser?: string | null; skUser?: string | null; at: number;
-  aside: { ok: boolean; code: ErrorCode | null; detail: string | null; account: string | null };
-  handoff?: { cms: { ok: boolean; note: string } | null; sk: { ok: boolean; note: string } | null };
   http?: { cms: { ok: boolean; note: string } | null; sk: { ok: boolean; note: string } | null };
 };
 

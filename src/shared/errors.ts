@@ -3,8 +3,8 @@ const ERROR_CODES = [
   "TIMEOUT", "BROWSER", "ASIDE_FAILED", "ASIDE_ERROR", "QUEUE_FULL", "NOT_FOUND", "CMS_ERROR", "BUSY",
   "CMPS_NONE", "CMPS_QTY", "THUMB", "SK_DUP", "SK_FILL", "SK_SOURCE", "SK_UNCONFIRMED", "SK_NONE", "SK_MANY", "SK_TIMEOUT",
   "CMS_LOGIN_REQUIRED", "SK_LOGIN_REQUIRED", "LOGIN_FAILED", "LOGIN_MANUAL", "ASIDE_DOWN", "ASIDE_LOGIN_REQUIRED",
-  // 이 이식에서 더한 코드 (사용자 세션 인계·잘못된 요청)
-  "HANDOFF_FAILED", "SPACE_DIRTY", "BAD_REQUEST", "FORBIDDEN",
+  // 이 이식에서 더한 코드 (스타일코리안 API 카탈로그 미완성·잘못된 요청)
+  "SK_CATALOG_MISSING", "BAD_REQUEST", "FORBIDDEN",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -34,8 +34,7 @@ export const ERR: Record<ErrorCode, string> = {
   LOGIN_MANUAL: "브라우저 창에서 직접 로그인해 주세요.",
   ASIDE_DOWN: "서버 PC의 Aside가 꺼져 있습니다. 서버 PC 운영자에게 알려 주세요.",
   ASIDE_LOGIN_REQUIRED: "서버 PC Aside 로그인이 필요합니다. 서버 PC 운영자에게 알려 주세요.",
-  HANDOFF_FAILED: "이 사이트의 사용자 로그인 세션을 서버 PC의 Aside로 옮기지 못해 이 작업을 할 수 없습니다. 다시 로그인하거나 서버 PC 운영자에게 알려 주세요.",
-  SPACE_DIRTY: "서버 PC의 Aside에 이전 작업의 로그인이 남아 있어 안전을 위해 작업을 멈췄습니다. 서버 PC 운영자에게 알려 주세요.",
+  SK_CATALOG_MISSING: "스타일코리안 어드민 API 카탈로그가 아직 없어 이 기능을 쓸 수 없습니다. 스타일코리안에 다시 로그인한 뒤 서버 관리자가 카탈로그 발견(scripts/discover-sk.ts)을 마쳐야 합니다.",
   BAD_REQUEST: "요청이 올바르지 않습니다.",
   FORBIDDEN: "허용되지 않은 요청입니다.",
 };
@@ -59,7 +58,7 @@ export function httpStatusFor(code: ErrorCode): number {
     case "QUEUE_FULL": return 429;
     case "BAD_REQUEST": return 400;
     case "FORBIDDEN": return 403;
-    case "HANDOFF_FAILED": case "SPACE_DIRTY": return 409;
+    case "SK_CATALOG_MISSING": return 501;
     default: return 502;
   }
 }

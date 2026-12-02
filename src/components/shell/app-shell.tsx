@@ -2,16 +2,14 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, PanelLeftClose, PanelLeftOpen, TriangleAlert, X } from "lucide-react";
+import { Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { NAV, TONE_TEXT } from "@/components/shell/nav";
 import { ProgressBar } from "@/components/shell/progress-bar";
 import { HeaderStatus } from "@/components/shell/header-status";
 import { ThemeToggle } from "@/components/shell/theme-toggle";
 import { Button } from "@/components/ui/button";
-import { useSession } from "@/components/session-provider";
 import { useMedia } from "@/hooks/use-media";
-import { ERR, type ErrorCode } from "@/shared/errors";
 
 function Logo() {
   // 5.23 로고: 이미지 없이 글자 워드마크 — 회사명(브랜드 색) + 제품명(본문색), 같은 폰트
@@ -49,18 +47,6 @@ function SideNav({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
   );
 }
 
-function AsideBanner() {
-  const { status } = useSession();
-  if (!status || status.aside.ok) return null;
-  const code = (status.aside.code ?? "ASIDE_DOWN") as ErrorCode;
-  return (
-    <div role="alert" className="flex items-center gap-2 border-b border-danger bg-danger-soft px-6 py-2 text-sm font-semibold text-danger max-md:px-4">
-      <TriangleAlert size={16} aria-hidden />
-      <span>{code === "ASIDE_LOGIN_REQUIRED" ? "서버 PC Aside 로그인 필요" : "서버 PC Aside 연결 안 됨"} — {ERR[code]} 모든 작업 버튼이 잠겨 있습니다.</span>
-    </div>
-  );
-}
-
 export function AppShell({ children }: { children: React.ReactNode }) {
   const mobile = useMedia("(max-width: 767.98px)");
   const [drawer, setDrawer] = React.useState(false);
@@ -95,7 +81,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </aside>
         )}
         <div className="flex min-w-0 max-w-(--content-max) flex-1 flex-col">
-          <AsideBanner />
           <main className="min-w-0 flex-1">{children}</main>
         </div>
       </div>

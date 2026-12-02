@@ -4,11 +4,10 @@ import "server-only";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { isFail, jobStore } from "./aside";
+import { isFail } from "./aside";
 import { bundle } from "./bundle";
 import { env } from "./env";
 import type { Ctx } from "./guard";
-import { inJob } from "./swap";
 import { errorMessage } from "@/shared/errors";
 import type { JobView } from "@/shared/types";
 
@@ -49,18 +48,16 @@ export function startBundleJob(ctx: Ctx, cd: string, submit: boolean): JobView {
   const j: JobView = { id: crypto.randomBytes(6).toString("hex"), kind: "bundle", cd, submit, state: "running", phase: "대기열에서 기다리는 중", startedAt: Date.now(), endedAt: null, summary: null, error: null, result: null };
   store.set(ctx.key, [j, ...(store.get(ctx.key) ?? [])].slice(0, 30));
   save();
-  // 요청 처리 작업 범위에서 떼어 내 별도 작업으로 대기열에 넣는다(끝에서 이 사용자의 세션을 Aside 에서 지운다)
-  jobStore.exit(() => {
-    void inJob(ctx.slot, ["cms", "sk"], async () => {
-      j.phase = "구성 확인 (CMS 상품구성)";
-      return bundle(ctx, cd, submit, (p) => { j.phase = p; });
-    }).then((r) => {
+  // 서버가 사용자의 저장 세션으로 직접 요청한다(브라우저 없음). 사용자 사이에 서로 막지 않는다.
+  void (async () => {
+    j.phase = "구성 확인 (CMS 상품구성)";
+    return bundle(ctx, cd, submit, (p) => { j.phase = p; });
+  })().then((r) => {
       j.endedAt = Date.now();
       if (isFail(r)) { j.state = "error"; j.error = { code: r.error, message: errorMessage(r.error, r.detail) }; }
       else { j.state = "done"; j.result = r; j.summary = submit ? `${r.sku} 등록 완료 (상품번호 ${r.id ?? "확인 필요"}) · ${r.name} · ${won(r.price)} · 재고 ${r.stock}` : `${r.name} · ${won(r.price)} · 재고 ${r.stock} (시험 입력, 등록 안 함)`; }
       j.phase = j.state === "done" ? "완료" : "실패";
       save();
     }).catch(() => { j.state = "error"; j.endedAt = Date.now(); j.phase = "실패"; j.error = { code: "BROWSER", message: errorMessage("BROWSER") }; save(); });
-  });
   return j;
 }
