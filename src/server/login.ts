@@ -4,7 +4,8 @@ import "server-only";
 //  - CMS: cms.siliconii.com/* 에 로그인 없이 들어가면 auth.siliconii.com/?sys_gbn=CSMS&rtn_url=… 로 튕긴다. 
 //  - 스타일코리안: /admin/products 에 로그인 없이 들어가면 "로그인이 필요합니다" 안내. 로그인 폼은 이메일·비밀번호 입력칸이 있다.
 import { z } from "zod";
-import { inspectLoginTab, isFail, openLoginTab, runInTab, type Fail } from "./aside";
+import { inspectLoginTab, isFail, runInTab, type Fail } from "./aside";
+import { presentLogin } from "./present-login";
 import { env, SK_BASE } from "./env";
 import { setLogin, type Site, type Slot } from "./session";
 
@@ -81,7 +82,7 @@ export type LoginWait = { state: "waiting" | "ok" | "timeout" | "closed" | "none
 export async function beginLogin(slot: Slot, site: Site): Promise<{ started: true } | Fail> {
   await endLogin(slot, site, true);
   const url = site === "sk" ? SK_BASE : env.cms + "/Code/ProdList"; // 로그인 안 돼 있으면 각각 SSO·로그인 화면으로 이동한다
-  const r = await openLoginTab(slot.space, url);
+  const r = await presentLogin(slot, site, url);
   if (isFail(r)) return r;
   slot.pending[site] = { id: r.id, startedAt: Date.now() };
   return { started: true };

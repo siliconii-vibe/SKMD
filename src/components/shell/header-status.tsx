@@ -1,7 +1,7 @@
 "use client";
 import * as React from "react";
 import * as Popover from "@radix-ui/react-popover";
-import { Activity, LogIn, LogOut, X } from "lucide-react";
+import { Activity, LogOut, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge, type Tone } from "@/components/ui/misc";
 import { useSession } from "@/components/session-provider";
@@ -36,40 +36,56 @@ function useRows() {
   return { row, time };
 }
 
+/** 팝오버 안 버튼: 로그인 대기 중이면 [취소], 로그인돼 있으면 [로그아웃]. 로그인 시작은 칩을 누른다(별도 버튼 없음). */
 function Actions({ k }: { k: "cms" | "sk" }) {
-  const { status, waiting, busy, login, cancel, logout } = useSession();
+  const { status, waiting, busy, cancel, logout } = useSession();
   const lock = status && !status.aside.ok ? ERR[(status.aside.code ?? "ASIDE_DOWN") as ErrorCode] : null;
   if (waiting[k]) return <Button size="sm" variant="secondary" onClick={() => void cancel(k)}><X size={13} aria-hidden />취소</Button>;
   if (status?.[k] === "ok") return <Button size="sm" variant="secondary" loading={busy[k] === "logout"} lockedReason={lock} onClick={() => void logout(k)}><LogOut size={13} aria-hidden />로그아웃</Button>;
-  return <Button size="sm" variant="primary" loading={busy[k] === "start"} lockedReason={lock} onClick={() => void login(k)} title="서버 PC의 Aside에 로그인 창을 열어 줍니다. 2차 인증까지 그 창에서 직접 마치세요."><LogIn size={13} aria-hidden />로그인</Button>;
+  return null;
 }
 
 function Chip({ k }: { k: Key }) {
   const { row, time } = useRows();
-  const { refresh, checking } = useSession();
+  const { refresh, checking, status, busy, login, waiting } = useSession();
   const r = row(k);
+  const cls = cn("inline-flex h-8 items-center gap-1.5 rounded-pill px-2.5 text-xs font-semibold whitespace-nowrap transition-[box-shadow] duration-(--dur-fast) hover:shadow-card", TONE_CLS[r.tone]);
+  const dot = <span aria-hidden className="size-1.5 rounded-pill bg-current" />;
+  // 로그인 필요 상태의 칩을 누르면 바로 로그인을 시작한다 (별도 [로그인] 버튼 없음)
+  if (k !== "aside" && status?.[k] === "login" && !waiting[k]) {
+    const lock = !status.aside.ok ? ERR[(status.aside.code ?? "ASIDE_DOWN") as ErrorCode] : null;
+    return (
+      <Button variant="ghost" size="sm" loading={busy[k] === "start"} lockedReason={lock} onClick={() => void login(k)} className={cn(cls, "border-transparent")}
+        title="누르면 로그인 창을 엽니다. 2차 인증까지 그 창에서 직접 마치세요." aria-label={`${NAME[k]} 로그인 필요. 눌러서 로그인`}>
+        {dot}{NAME[k]} {r.word}
+      </Button>
+    );
+  }
   return (
-    <span className="inline-flex items-center gap-2">
-      <Popover.Root>
-        <Popover.Trigger asChild>
-          <button type="button" aria-label={`${NAME[k]} 상태: ${r.word}. 자세히 보기`}
-            className={cn("inline-flex h-8 items-center gap-1.5 rounded-pill px-2.5 text-xs font-semibold whitespace-nowrap transition-[box-shadow] duration-(--dur-fast) hover:shadow-card", TONE_CLS[r.tone])}>
-            <span aria-hidden className="size-1.5 rounded-pill bg-current" />
-            {NAME[k]} {r.word}
-          </button>
-        </Popover.Trigger>
-        <Popover.Portal>
-          <Popover.Content align="end" sideOffset={6} className="pop-in z-(--z-portal) w-[min(320px,100vw-32px)] space-y-2 rounded-card border border-border bg-surface p-3 text-sm text-text-2 shadow-pop">
-            <div className="flex items-center gap-2 font-bold text-text">{NAME[k]}<Badge tone={r.tone}>{r.word}</Badge></div>
-            <p className="leading-[1.55]">{r.detail}</p>
-            {time && <p className="text-xs text-muted">마지막 확인 <span className="tabular-nums">{time}</span></p>}
+    <Popover.Root>
+      <Popover.Trigger asChild>
+        <button type="button" aria-label={`${NAME[k]} 상태: ${r.word}. 자세히 보기`} className={cls}>{dot}{NAME[k]} {r.word}</button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content align="end" sideOffset={6} className="pop-in z-(--z-portal) w-[min(320px,100vw-32px)] space-y-2 rounded-card border border-border bg-surface p-3 text-sm text-text-2 shadow-pop">
+          <div className="flex items-center gap-2 font-bold text-text">{NAME[k]}<Badge tone={r.tone}>{r.word}</Badge></div>
+          <p className="leading-[1.55]">{r.detail}</p>
+          {time && <p className="text-xs text-muted">마지막 확인 <span className="tabular-nums">{time}</span></p>}
+          <div className="flex flex-wrap items-center gap-2">
+            {k !== "aside" && <Actions k={k} />}
             <Button size="sm" variant="ghost" loading={checking} onClick={() => void refresh()}>다시 확인</Button>
-          </Popover.Content>
-        </Popover.Portal>
-      </Popover.Root>
-      {k !== "aside" && <Actions k={k} />}
-    </span>
+          </div>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   );
+}
+
+function CompactAction({ k }: { k: "cms" | "sk" }) {
+  const { status, waiting, busy, login } = useSession();
+  const lock = status && !status.aside.ok ? ERR[(status.aside.code ?? "ASIDE_DOWN") as ErrorCode] : null;
+  if (status?.[k] === "login" && !waiting[k]) return <Button size="sm" variant="primary" loading={busy[k] === "start"} lockedReason={lock} onClick={() => void login(k)}>로그인 필요 — 눌러서 로그인</Button>;
+  return <Actions k={k} />;
 }
 
 /** 좁은 화면(1024px 미만): 요약 아이콘 하나 + 팝오버 안에 세 줄. 숨기지 않고 조건부로 그린다. */
@@ -89,7 +105,7 @@ function Compact() {
             const r = row(k);
             return (
               <div key={k} className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-text">{NAME[k]}<Badge tone={r.tone}>{r.word}</Badge>{k !== "aside" && <span className="ml-auto"><Actions k={k} /></span>}</div>
+                <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-text">{NAME[k]}<Badge tone={r.tone}>{r.word}</Badge>{k !== "aside" && <span className="ml-auto"><CompactAction k={k} /></span>}</div>
                 <p className="text-xs leading-[1.55] text-text-2">{r.detail}</p>
               </div>
             );
