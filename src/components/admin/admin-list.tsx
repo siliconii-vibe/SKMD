@@ -25,8 +25,8 @@ function BundleButton({ cd }: { cd: string }) {
   const { lockFor } = useSession();
   return (
     <Button size="sm" variant="secondary" onClick={() => start(cd)} loading={busyCd === cd} disabled={busy && busyCd !== cd}
-      lockedReason={lockFor(["cms", "sk"])} title="스타일코리안 등록 화면에 값만 채웁니다(시험 입력). 확인창에서 [등록]을 눌러야 실제로 등록됩니다.">
-      <PackagePlus size={13} aria-hidden />번들등록
+      lockedReason={lockFor(["cms", "sk"])} title="번들 정보를 모두 만들어 미리 보여 줍니다(저장 안 함). 미리보기에서 [등록]과 확인창을 거쳐야 실제로 등록됩니다.">
+      <PackagePlus size={13} aria-hidden />번들 미리보기
     </Button>
   );
 }
@@ -34,7 +34,7 @@ function BundleButton({ cd }: { cd: string }) {
 function Inner() {
   const router = useRouter();
   const { toast } = useToast();
-  const { lockFor, status } = useSession();
+  const { lockFor } = useSession();
   const [who, setWho] = React.useState("");
   const [data, setData] = React.useState<ProductsResponse | null>(null);
   const [busy, setBusy] = React.useState<"load" | "more" | "page" | null>(null);
@@ -47,7 +47,7 @@ function Inner() {
     try { const c = JSON.parse(sessionStorage.getItem("last") ?? "null") as ProductsResponse | null; if (c && Array.isArray(c.rows)) setTimeout(() => setData(c), 0); } catch { /* 없음 */ }
     if (saved !== null) { setTimeout(() => setWho(saved ?? ""), 0); return; }
     getConfig().then((c) => { if (c.registrant) setWho((cur) => cur || c.registrant); }).catch(() => undefined);
-  }, [status?.cmsUser]);
+  }, []);
 
   const fetchPage = async (p: number, o: { refresh?: boolean; more?: boolean } = {}) => {
     if (busy) return;
@@ -70,7 +70,7 @@ function Inner() {
   return (
     <>
       <PageBar title="어드민 번들만들기" back={{ href: "/", label: "홈으로" }} facts={facts}
-        description={<><b>CMS 세트상품</b>을 읽어 스타일코리안 어드민에 번들을 등록합니다. 등록자를 고르고 [불러오기]를 누르면 세트상품이 30개씩 표시됩니다. [번들등록]은 먼저 <b>시험 입력</b>(저장 안 함)을 하고, 확인창에서 [등록]을 눌러야 실제로 등록됩니다.</>} />
+        description={<><b>CMS 세트상품</b>을 읽어 스타일코리안 어드민에 번들을 등록합니다. 등록자를 고르고 [불러오기]를 누르면 세트상품이 30개씩 표시됩니다. [번들 미리보기]는 값을 만들어 보여 주기만 하고(저장 안 함), 미리보기 창의 [등록]과 확인창을 거쳐야 실제로 등록됩니다.</>} />
       <Page>
           <Card className="mb-4">
             <div className="flex flex-wrap items-center gap-3 p-3">

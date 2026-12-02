@@ -32,7 +32,7 @@ export function DetailPage({ cd }: { cd: string }) {
   return (
     <>
       <PageBar title={`상품 상세 · ${cd}`} back={{ href: "/admin", label: "어드민 번들만들기로" }}
-        description="CMS 상품 정보를 읽기 전용으로 보여 줍니다. [상품구성]에서 구성품을 보고 [번들등록]으로 시험 입력을 할 수 있습니다."
+        description="CMS 상품 정보를 읽기 전용으로 보여 줍니다. [상품구성]에서 구성품을 보고 [번들 미리보기]로 등록 전 내용을 확인할 수 있습니다."
         actions={<Button variant="primary" onClick={() => setCmps(true)} lockedReason={lock}><ListTree size={15} aria-hidden />상품구성</Button>} />
       <Page>
         {lock && !d ? <Card><EmptyState tone="slate" title="로그인이 필요해요" desc={lock} /></Card>

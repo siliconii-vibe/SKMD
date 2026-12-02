@@ -100,6 +100,8 @@ export type BundleResponse = {
   sku: string; brand: string; name: string; weight: number | ""; measure: number | ""; price: number | ""; cust: number | ""; stock: number | "";
   stockBy: string; sellable: number | ""; category: string; warn: string[];
   dry?: boolean; descImgs?: number; form?: BundleForm; clicked?: boolean; id?: string;
+  /** 미리보기용: 상품설명 HTML 과 구성품(코드·수량·CMS 중량) */
+  desc?: string; parts?: { code: string; qty: number; weight: string }[];
 };
 
 export type PromoResponse = { id: string; before: string; after: string; saved: false };
@@ -108,6 +110,8 @@ export type BrandsResponse = { rows: { nm: string }[] };
 /** 백그라운드 작업(번들 시험 입력·등록) 1건 */
 export type JobView = {
   id: string; kind: "bundle"; cd: string; submit: boolean;
+  /** 등록 작업이 근거로 삼은 미리보기 작업 id (등록은 성공한 미리보기가 있어야만 시작된다) */
+  previewOf?: string | undefined; hasThumb?: boolean | undefined;
   state: "running" | "done" | "error"; phase: string; startedAt: number; endedAt: number | null;
   summary: string | null; error: { code: ErrorCode | "INTERRUPTED"; message: string } | null; result: BundleResponse | null;
 };

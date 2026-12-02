@@ -52,7 +52,7 @@ export function MarginRow({ row, cols, ctx, open, onToggle, onFill, onDeal, onPr
     setApplying(true);
     try {
       const r = await fillPromo(row.sku, v);
-      toast(`${row.sku}: 스타일코리안 수정 화면에 판매가 ${fmtInt(Number(r.after))}을 입력했습니다 (기존 ${fmtInt(Number(r.before))}). 저장은 하지 않았습니다(시험 입력).`, "success");
+      toast(`${row.sku}: 스타일코리안 수정 화면에 판매가 ${fmtInt(Number(r.after))}을 입력했습니다 (기존 ${fmtInt(Number(r.before))}). 저장은 하지 않았습니다.`, "success");
     } catch (err) {
       toast(err instanceof Error ? err.message : "입력하지 못했습니다.", "error");
     } finally { setApplying(false); }

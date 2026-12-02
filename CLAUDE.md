@@ -11,15 +11,15 @@ TypeScript + Next.js(App Router) 단일 저장소. 앱은 서버 PC에서 `http:
 ## 구조
 ```
 src/app/            화면(App Router) + api/ (Route Handlers, runtime nodejs)
-src/server/         서버 전용('server-only'): aside.ts(Aside 연결) session.ts login.ts cms.ts sk.ts thumb.ts bundle.ts setjob.ts ...
+src/server/         서버 전용('server-only'): aside.ts(Aside 연결) aside-cli.ts status.ts(Aside·CMS·SK 로그인 상태) guard.ts jobs.ts cms.ts sk.ts thumb.ts bundle.ts setjob.ts ...
 src/shared/         화면·서버 공용: types.ts errors.ts rules/*.ts(순수 계산 + vitest)
 src/components/     ui/(버튼·입력·모달·토스트…) shell/(상단바·사이드·페이지 바) 화면별 폴더
 src/lib/api.ts      브라우저에서 서버를 부르는 타입 붙은 함수 (화면은 여기 함수로만 서버를 부른다)
 ```
 
 ## 규칙
-- 비즈니스 규칙(조회·합산·재고·썸네일·상품명·중복 SKU 차단·판매/노출 OFF·시험 입력 기본)은 바꾸지 않는다. 실제 등록(`submit`)은 사람이 확인창에서 눌러야만 한다. 시험 중에는 절대 실제 등록하지 않는다.
-- 비밀값(사용자 비밀번호·세션 키)은 커밋·로그·채팅에 남기지 않는다. 사용자 비밀번호는 로그인 요청 처리 중에만 쓰고 바로 버린다. 요청 본문은 기록하지 않는다.
+- 비즈니스 규칙(조회·합산·재고·썸네일·상품명·중복 SKU 차단·판매/노출 OFF·시험 입력 기본)은 바꾸지 않는다. 실제 등록(`submit`)은 성공한 미리보기 + 사람이 확인창에서 [등록]을 눌렀을 때만(`canRegister`, 서버가 재확인). 시험 중에는 절대 실제 등록하지 않는다.
+- 비밀값(비밀번호·쿠키·토큰)은 커밋·로그·채팅에 남기지 않는다. 앱은 비밀번호를 받지 않는다: 로그인은 서버 PC 의 Aside 창에서 운영자가 직접 한다.
 - Aside 는 `src/server/aside.ts` 의 `runInTab()` 하나로만 쓴다(`aside mcp` + MCP SDK). `exec` 도구(AI 브라우징 에이전트)는 호출하지 않는다.
 - 페이지(Aside 샌드박스) 안에서 도는 작업 함수는 문자열로 옮겨진다: 서버 모듈의 import·상수를 참조하지 말고 인자(`A`)·도우미(`H`)·샌드박스 전역(`CMS` `SK` `BASE` `until` `state` `fail` `cmsOpen` `sleep`)만 쓴다. 입력값은 인자로만 넘긴다(문자열 이어 붙이기 금지).
 - 외부에서 오는 값(페이지 evaluate 결과·CMS/스타일코리안 응답·브라우저 요청)은 `zod` 로 검증한다.

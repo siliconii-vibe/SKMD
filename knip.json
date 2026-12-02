@@ -6,8 +6,5 @@
     "scripts/*.ts"
   ],
   "ignore": [],
-  "ignoreDependencies": [
-    "tsx",
-    "server-only"
-  ]
+  "ignoreDependencies": []
 }

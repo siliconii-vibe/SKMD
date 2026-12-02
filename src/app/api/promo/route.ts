@@ -9,5 +9,5 @@ export async function POST(req: Request) {
   const u = new URL(req.url);
   const cd = (u.searchParams.get("prod_cd") || "").trim();
   if (req.headers.get("x-local") === "1" && badCode(cd)) return jsonResponse({ error: "NOT_FOUND" });
-  return runGuarded(req, { needs: ["sk"], post: true }, (ctx) => fillPrice(ctx, cd, u.searchParams.get("price")));
+  return runGuarded(req, { needs: ["sk"], post: true }, () => fillPrice(cd, u.searchParams.get("price")));
 }

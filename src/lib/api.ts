@@ -48,19 +48,15 @@ const q = (o: Record<string, string | number | boolean | undefined>) =>
   Object.entries(o).filter(([, v]) => v !== undefined && v !== false).map(([k, v]) => `${k}=${encodeURIComponent(v === true ? "1" : String(v))}`).join("&");
 
 export type SiteLoginState = "ok" | "login" | "error" | "check";
-export type LoginStatus = {
-  cms: SiteLoginState; sk: SiteLoginState; cmsUser?: string | null; skUser?: string | null; at: number;
-  http?: { cms: { ok: boolean; note: string } | null; sk: { ok: boolean; note: string } | null };
-};
+type AsideStatus = { state: "ok" | "login" | "down"; account?: string; detail: string };
+export type LoginStatus = { aside: AsideStatus; cms: SiteLoginState; sk: SiteLoginState; at: number; busy: boolean };
 
-export const getLoginStatus = () => request<LoginStatus>("/api/login/status");
+export const getLoginStatus = (fresh = false) => request<LoginStatus>(`/api/status?${q({ fresh })}`);
 export const getConfig = () => request<{ registrant: string }>("/api/config");
-export const logoutSite = (site: "cms" | "sk") => request<{ ok: true }>(`/api/logout?${q({ site })}`, { method: "POST", headers: LOCAL });
-/** 로그인 탭을 Aside 에 열어 맨 앞으로 가져온다. 비밀번호·2차 인증은 사용자가 그 탭에서 직접 한다. */
+/** 그 사이트의 로그인 화면을 서버 PC 의 Aside 창에 눈에 보이게 연다. 비밀번호·2차 인증은 운영자가 그 창에서 직접 한다. */
 export const startLogin = (site: "cms" | "sk") => request<{ started: true }>(`/api/login/${site}`, { method: "POST", headers: LOCAL });
-export type LoginWaitState = "waiting" | "ok" | "timeout" | "closed" | "none";
-export const pollLogin = (site: "cms" | "sk") => request<{ state: LoginWaitState }>(`/api/login/wait?${q({ site })}`);
-export const cancelLogin = (site: "cms" | "sk") => request<{ ok: true }>(`/api/login/cancel?${q({ site })}`, { method: "POST", headers: LOCAL });
+/** 그 사이트의 로그인 여부만 다시 확인 */
+export const pollLogin = (site: "cms" | "sk") => request<{ state: SiteLoginState }>(`/api/login/${site}`);
 
 export const getProducts = (registrant: string, page: number, o: { refresh?: boolean; more?: boolean } = {}) =>
   request<ProductsResponse>(`/api/products?${q({ registrant, page, refresh: o.refresh, more: o.more })}`);
@@ -73,25 +69,9 @@ export const startSetJob = (o: { onSale: "true" | "false" | "all"; brand?: strin
   request<{ started: true }>(`/api/setjob?${q({ onsale: o.onSale, brand_nm: o.brand })}`, { method: "POST", headers: LOCAL });
 export const getSetJob = () => request<SetJobState>("/api/setjob");
 export const listJobs = () => request<{ jobs: JobView[] }>("/api/jobs");
-/** 번들 시험 입력(submit=false) 또는 실제 등록(submit=true: 사람이 확인창에서 누른 경우에만)을 백그라운드 작업으로 시작한다 */
-export const startBundleJob = (cd: string, o: { submit: boolean }) => request<{ job: JobView }>(`/api/jobs?${q({ kind: "bundle", prod_cd: cd, submit: o.submit })}`, { method: "POST", headers: LOCAL });
+/** 번들 미리보기(submit=false) 또는 실제 등록(submit=true)을 백그라운드 작업으로 시작한다. 등록은 성공한 미리보기 작업(previewId)과 확인창 확인이 있어야 서버가 받는다. */
+export const startBundleJob = (cd: string, o: { submit: false } | { submit: true; previewId: string }) =>
+  request<{ job: JobView }>(`/api/jobs?${q({ kind: "bundle", prod_cd: cd, submit: o.submit, ...(o.submit ? { preview: o.previewId, confirm: true } : {}) })}`, { method: "POST", headers: LOCAL });
+export const jobThumbUrl = (id: string) => `/api/jobs/thumb?${q({ id })}`;
 export const dismissJob = (id: string) => request<{ ok: true }>(`/api/jobs?${q({ id })}`, { method: "DELETE", headers: LOCAL });
 export const fillPromo = (cd: string, price: number) => request<PromoResponse>(`/api/promo?${q({ prod_cd: cd, price })}`, { method: "POST", headers: LOCAL });
-const thumbUrl = (cd: string) => `/api/thumb?${q({ prod_cd: cd })}`;
-
-/** 썸네일(webp) 가져오기: 미리보기용 blob URL 과 X-Margin */
-export async function getThumb(cd: string): Promise<{ url: string; margin: number | null }> {
-  bump(1);
-  try {
-    const res = await fetch(thumbUrl(cd), { cache: "no-store" });
-    if (!res.ok || !(res.headers.get("content-type") ?? "").startsWith("image/")) {
-      let code: string | undefined; let detail: string | undefined;
-      try { const b = (await res.json()) as { error?: string; detail?: string }; code = b.error; detail = b.detail; } catch { /* 본문 없음 */ }
-      throw new ApiError(isErrorCode(code) ? code : "BROWSER", errorMessage(code, detail));
-    }
-    const m = res.headers.get("X-Margin");
-    return { url: URL.createObjectURL(await res.blob()), margin: m === null ? null : Number(m) };
-  } finally {
-    bump(-1);
-  }
-}

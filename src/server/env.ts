@@ -13,11 +13,10 @@ export const env = {
   imageHost: process.env.IMAGE_HOST ?? "d2c3d01lcpw2ui.cloudfront.net",
   maxItems: int(process.env.MAX_ITEMS, 30),
   asideBin: process.env.ASIDE_BIN ?? "aside",
-  asideApp: process.env.ASIDE_APP ?? "Aside",
-  idleMs: int(process.env.SESSION_IDLE_HOURS, 8) * 3600_000,
-  healthMs: int(process.env.ASIDE_HEALTH_INTERVAL_MS, 60_000),
+  asideProfile: process.env.ASIDE_PROFILE ?? "",
+  defaultRegistrant: process.env.DEFAULT_REGISTRANT ?? "",
   logDir: path.join(process.cwd(), "logs"),
-  dataDir: path.join(process.cwd(), ".data"),
+  dataDir: process.env.BM_DATA_DIR ?? path.join(process.cwd(), ".data"),
 } as const;
 
 export const SK_BASE = env.sk + "/admin/products";
