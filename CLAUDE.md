@@ -70,3 +70,11 @@ MUST NOT
 - 모르는 건수를 0 으로 채우지 않는다. 숫자 자리를 비운다.
 - UUID 같은 내부 식별자를 화면에 그리지 않는다.
 ```
+
+## 개발 지침 (모델 배정 · 디자인 토큰 · 안전 규칙)
+@docs/개발지침.md
+
+- 설계·분석·추론 → `architect` 서브에이전트(Fable 5.2, `claude-fable-5-2`)
+- 바이브 코딩·코드 수정 → `coder` 서브에이전트(Sonnet 5.5, `claude-sonnet-5-5`)
+- 화면(UI·UX) → `ui-builder` 서브에이전트(Sonnet 5.5), **항상 `DESIGN_TOKENS.md`를 먼저 읽는다**
+- 그 밖의 기본 작업 → 기본 모델 Opus 5.5(`claude-opus-5-5`, `.claude/settings.json`)
