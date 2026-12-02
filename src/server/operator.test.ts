@@ -9,6 +9,7 @@ process.env.BM_DATA_DIR = tmp;
 
 const { startBundleJob, listJobs, resetJobsForTest } = await import("./jobs");
 const { asideCommand, resolveAsideBin } = await import("./aside-cli");
+const { asideLaunchCommand, resolveAsideApp } = await import("./aside-launch");
 import type { BundleOutcome } from "./bundle";
 
 const fakeOutcome = (cd: string): BundleOutcome => ({ webp: Buffer.from("x"), res: { sku: cd, brand: "B", name: "N", weight: 1, measure: 1, price: 1000, cust: 1000, stock: 3, stockBy: "t", sellable: 3, category: "c", warn: [] } });
@@ -64,5 +65,23 @@ describe("Aside 실행 파일(윈도우 대응)", () => {
     fs.writeFileSync(path.join(dir, "aside.cmd"), "@echo off\r\n");
     expect(resolveAsideBin("aside", "win32", dir)).toBe(path.join(dir, "aside.cmd"));
     expect(resolveAsideBin("nothere", "linux", dir)).toBe("nothere");
+  });
+});
+
+describe("Aside 앱 켜기 (가짜 파일 확인, 실제 실행 없음)", () => {
+  it("macOS 는 open -a Aside, 그 밖은 앱 경로가 있을 때만", () => {
+    expect(asideLaunchCommand("darwin", null)).toEqual({ command: "open", args: ["-a", "Aside"] });
+    expect(asideLaunchCommand("win32", "C:\\x\\Aside.exe")).toEqual({ command: "C:\\x\\Aside.exe", args: [] });
+    expect(asideLaunchCommand("win32", null)).toBeNull();
+    expect(asideLaunchCommand("linux", null)).toBeNull();
+  });
+  it("윈도우 경로: ASIDE_APP 우선, 다음 설치 위치 순서, 없으면 null", () => {
+    const L = "C:\\Users\\u\\AppData\\Local";
+    const opt = (files: string[], app = "") => ({ app, localAppData: L, programFiles: "C:\\Program Files", exists: (f: string) => files.includes(f) });
+    expect(resolveAsideApp("win32", opt(["D:\\my\\Aside.exe"], "D:\\my\\Aside.exe"))).toBe("D:\\my\\Aside.exe");
+    expect(resolveAsideApp("win32", opt([L + "\\Programs\\Aside\\Aside.exe", "C:\\Program Files\\Aside\\Aside.exe"]))).toBe(L + "\\Programs\\Aside\\Aside.exe");
+    expect(resolveAsideApp("win32", opt(["C:\\Program Files\\Aside\\Aside.exe"]))).toBe("C:\\Program Files\\Aside\\Aside.exe");
+    expect(resolveAsideApp("win32", opt([], "D:\\nope.exe"))).toBeNull();
+    expect(resolveAsideApp("darwin", opt([]))).toBeNull();
   });
 });

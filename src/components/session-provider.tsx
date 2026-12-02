@@ -1,6 +1,6 @@
 "use client";
 import * as React from "react";
-import { getLoginStatus, pollLogin, startLogin, type LoginStatus } from "@/lib/api";
+import { getLoginStatus, launchAside, pollLogin, startLogin, type LoginStatus } from "@/lib/api";
 import { useToast } from "@/components/ui/toast";
 import { ERR } from "@/shared/errors";
 
@@ -20,11 +20,16 @@ type Ctx = {
   busy: { cms: boolean; sk: boolean };
   login: (site: Site) => Promise<void>;
   cancel: (site: Site) => void;
+  /** Aside 앱을 켜는 중(꺼짐 → 정상이 될 때까지 확인) */
+  asideStarting: boolean;
+  /** 서버 PC 의 Aside 앱을 켠다. 계정 로그인 필요 상태에서는 앱을 앞으로 가져오기만 한다. */
+  startAside: () => Promise<void>;
 };
 const POLL_MS = 3000;
 const WAIT_MAX_MS = 5 * 60_000;
+const ASIDE_WAIT_MAX_MS = 60_000;
 const SITE_NAME = { cms: "CMS", sk: "스타일코리안 어드민" } as const;
-const SessionCtx = React.createContext<Ctx>({ status: null, checking: false, error: null, refresh: async () => undefined, lockFor: () => null, waiting: { cms: false, sk: false }, busy: { cms: false, sk: false }, login: async () => undefined, cancel: () => undefined });
+const SessionCtx = React.createContext<Ctx>({ status: null, checking: false, error: null, refresh: async () => undefined, lockFor: () => null, waiting: { cms: false, sk: false }, busy: { cms: false, sk: false }, login: async () => undefined, cancel: () => undefined, asideStarting: false, startAside: async () => undefined });
 export const useSession = (): Ctx => React.useContext(SessionCtx);
 
 export function SessionProvider({ children }: { children: React.ReactNode }) {
@@ -36,6 +41,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [waiting, setWaiting] = React.useState({ cms: false, sk: false });
   const [act, setAct] = React.useState({ cms: false, sk: false });
   const alive = React.useRef({ cms: false, sk: false });
+  const [asideStarting, setAsideStarting] = React.useState(false);
+  const starting = React.useRef(false);
 
   const refresh = React.useCallback(async (fresh = false) => {
     if (busy.current) return;
@@ -88,6 +95,28 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     toast(`${SITE_NAME[site]} 로그인 확인을 멈췄습니다. Aside 창은 직접 닫아 주세요.`, "info");
   }, [toast]);
 
-  const value = React.useMemo(() => ({ status, checking, error, refresh, lockFor, waiting, busy: act, login, cancel }), [status, checking, error, refresh, lockFor, waiting, act, login, cancel]);
+  const startAside = React.useCallback(async () => {
+    if (starting.current) return;
+    const wasLogin = status?.aside.state === "login";
+    starting.current = true; setAsideStarting(true);
+    try {
+      try { await launchAside(); } catch (e) { toast(e instanceof Error ? e.message : "Aside를 켜지 못했습니다.", "error"); return; }
+      if (wasLogin) { toast("Aside 앱을 앞으로 가져왔습니다. 서버 PC의 Aside 앱에서 계정에 로그인해 주세요.", "info", { title: "Aside 로그인", ms: 9000 }); await refresh(true); return; }
+      toast("서버 PC의 Aside 앱을 켜는 중입니다. 최대 1분 걸립니다.", "info", { title: "Aside 켜는 중" });
+      const t0 = Date.now();
+      while (Date.now() - t0 < ASIDE_WAIT_MAX_MS) {
+        await new Promise((r) => setTimeout(r, POLL_MS));
+        try {
+          const st = await getLoginStatus(true);
+          setStatus(st); setError(null);
+          if (st.aside.state === "ok") { toast("Aside가 켜졌습니다.", "success"); return; }
+          if (st.aside.state === "login") { toast("Aside는 켜졌지만 계정 로그인이 필요합니다. 서버 PC의 Aside 앱에서 로그인해 주세요.", "info", { title: "Aside 로그인", ms: 9000 }); return; }
+        } catch { /* 다음 확인에서 다시 시도 */ }
+      }
+      toast("1분 안에 Aside가 연결되지 않았습니다. 서버 PC에서 Aside 앱과 브라우저 창이 열려 있는지 확인한 뒤 칩을 눌러 다시 시도해 주세요.", "error");
+    } finally { starting.current = false; setAsideStarting(false); }
+  }, [status, toast, refresh]);
+
+  const value = React.useMemo(() => ({ status, checking, error, refresh, lockFor, waiting, busy: act, login, cancel, asideStarting, startAside }), [status, checking, error, refresh, lockFor, waiting, act, login, cancel, asideStarting, startAside]);
   return <SessionCtx.Provider value={value}>{children}</SessionCtx.Provider>;
 }

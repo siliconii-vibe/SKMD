@@ -19,15 +19,16 @@ const TONE_CLS: Record<Tone, string> = { success: "bg-success-soft text-success"
 const KEYS: Key[] = ["aside", "cms", "sk"];
 
 function useRows() {
-  const { status, error, waiting } = useSession();
+  const { status, error, waiting, asideStarting } = useSession();
   const time = status?.at ? new Date(status.at).toLocaleTimeString("ko-KR", { hour12: false }) : null;
   const row = (k: Key): { tone: Tone; word: string; detail: string } => {
     if (!status) return { tone: error ? "warning" : "neutral", word: error ? "확인 못 함" : "확인 중", detail: error ?? "상태를 확인하는 중입니다." };
     if (k === "aside") {
       const a = status.aside;
+      if (asideStarting) return { tone: "info", word: "켜는 중", detail: "서버 PC의 Aside 앱을 켜는 중입니다. 최대 1분 걸립니다." };
       if (a.state === "ok") return { tone: "success", word: "정상", detail: [a.detail, a.account ? `계정 ${a.account}` : ""].filter(Boolean).join(" · ") };
-      if (a.state === "login") return { tone: "danger", word: "로그인 필요", detail: "서버 PC에서 Aside 앱을 열어 계정에 로그인해 주세요. (Aside 계정 로그인은 앱에서 직접 해야 하며 이 화면에서는 할 수 없습니다.)" };
-      return { tone: "danger", word: "꺼짐", detail: a.detail };
+      if (a.state === "login") return { tone: "danger", word: "로그인 필요", detail: "서버 PC의 Aside 앱을 열어 계정에 로그인해 주세요. (Aside 계정 로그인은 앱에서 직접 해야 하며 이 화면에서는 할 수 없습니다.)" };
+      return { tone: "danger", word: "꺼짐", detail: a.detail + " 칩을 누르면 서버 PC의 Aside 앱을 켭니다." };
     }
     if (status.aside.state !== "ok") return { tone: "neutral", word: "확인 불가", detail: "Aside가 정상이어야 확인할 수 있습니다. 먼저 Aside를 해결해 주세요." };
     if (waiting[k]) return { tone: "info", word: "로그인 중", detail: "열린 Aside 창에서 로그인을 마치면 자동으로 확인합니다(최대 5분)." };
@@ -48,7 +49,7 @@ function SiteAction({ k }: { k: SiteKey }) {
 
 function Chip({ k }: { k: Key }) {
   const { row, time } = useRows();
-  const { refresh, checking, status, busy, login, waiting } = useSession();
+  const { refresh, checking, status, busy, login, waiting, asideStarting, startAside } = useSession();
   const r = row(k);
   const cls = cn("inline-flex h-8 items-center gap-1.5 rounded-pill px-2.5 text-xs font-semibold whitespace-nowrap transition-[box-shadow] duration-(--dur-fast) hover:shadow-card", TONE_CLS[r.tone]);
   const dot = <span aria-hidden className="size-1.5 rounded-pill bg-current" />;
@@ -57,6 +58,15 @@ function Chip({ k }: { k: Key }) {
     return (
       <Button variant="ghost" size="sm" loading={busy[k]} onClick={() => void login(k)} className={cn(cls, "border-transparent")}
         title="누르면 서버 PC의 Aside 창에 로그인 화면을 엽니다. 2차 인증까지 그 창에서 직접 마치세요." aria-label={`${NAME[k]} 로그인 필요. 눌러서 로그인`}>
+        {dot}{NAME[k]} {r.word}
+      </Button>
+    );
+  }
+  // Aside 가 꺼져 있으면 칩을 누르는 즉시 서버 PC의 Aside 앱을 켠다. 켜는 동안(최대 1분)은 칩에 "켜는 중"만 보인다.
+  if (k === "aside" && (status?.aside.state === "down" || asideStarting)) {
+    return (
+      <Button variant="ghost" size="sm" loading={asideStarting} disabled={asideStarting} onClick={() => void startAside()} className={cn(cls, "border-transparent")}
+        title="누르면 서버 PC의 Aside 앱을 켭니다." aria-label={asideStarting ? "Aside 켜는 중" : "Aside 꺼짐. 눌러서 Aside 앱 켜기"}>
         {dot}{NAME[k]} {r.word}
       </Button>
     );
@@ -73,6 +83,7 @@ function Chip({ k }: { k: Key }) {
           {time && <p className="text-xs text-muted">마지막 확인 <span className="tabular-nums">{time}</span></p>}
           <div className="flex flex-wrap items-center gap-2">
             {k !== "aside" && <SiteAction k={k} />}
+            {k === "aside" && status?.aside.state === "login" && <Button size="sm" variant="secondary" loading={asideStarting} onClick={() => void startAside()}>Aside 앱 앞으로 가져오기</Button>}
             <Button size="sm" variant="ghost" loading={checking} onClick={() => void refresh(true)}>다시 확인</Button>
           </div>
         </Popover.Content>
@@ -82,8 +93,8 @@ function Chip({ k }: { k: Key }) {
 }
 
 function CompactAction({ k }: { k: Key }) {
-  const { status, waiting, busy, login } = useSession();
-  if (k === "aside") return null;
+  const { status, waiting, busy, login, asideStarting, startAside } = useSession();
+  if (k === "aside") return status?.aside.state === "ok" ? null : <Button size="sm" variant="primary" loading={asideStarting} onClick={() => void startAside()}>{status?.aside.state === "login" ? "앱 앞으로 가져오기" : "눌러서 켜기"}</Button>;
   if (status?.aside.state === "ok" && status[k] === "login" && !waiting[k]) return <Button size="sm" variant="primary" loading={busy[k]} onClick={() => void login(k)}>눌러서 로그인</Button>;
   return <SiteAction k={k} />;
 }

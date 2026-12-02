@@ -2,7 +2,7 @@
 const ERROR_CODES = [
   "TIMEOUT", "BROWSER", "ASIDE_FAILED", "ASIDE_ERROR", "QUEUE_FULL", "NOT_FOUND", "CMS_ERROR", "BUSY",
   "CMPS_NONE", "CMPS_QTY", "THUMB", "SK_DUP", "SK_FILL", "SK_SOURCE", "SK_UNCONFIRMED", "SK_NONE", "SK_MANY", "SK_TIMEOUT",
-  "CMS_LOGIN_REQUIRED", "SK_LOGIN_REQUIRED", "ASIDE_DOWN", "ASIDE_LOGIN_REQUIRED",
+  "CMS_LOGIN_REQUIRED", "SK_LOGIN_REQUIRED", "ASIDE_DOWN", "ASIDE_LOGIN_REQUIRED", "ASIDE_APP_NOT_FOUND",
   "REGISTER_BLOCKED", "BAD_REQUEST", "FORBIDDEN",
 ] as const;
 
@@ -31,6 +31,7 @@ export const ERR: Record<ErrorCode, string> = {
   SK_LOGIN_REQUIRED: "스타일코리안 어드민 로그인이 필요합니다. 상단바의 스타일코리안 칩을 눌러 서버 PC의 Aside 창에서 로그인해 주세요.",
   ASIDE_DOWN: "서버 PC의 Aside가 꺼져 있거나 브라우저가 연결되지 않았습니다. Aside 앱을 켜 주세요.",
   ASIDE_LOGIN_REQUIRED: "서버 PC의 Aside 계정 로그인이 필요합니다. Aside 앱에서 로그인해 주세요.",
+  ASIDE_APP_NOT_FOUND: "서버 PC에서 Aside 앱을 찾지 못했습니다. 서버 PC에서 Aside 앱을 직접 켜거나, .env.local 에 ASIDE_APP(Aside 실행 파일 전체 경로)을 적어 주세요.",
   REGISTER_BLOCKED: "지금은 등록할 수 없습니다.",
   BAD_REQUEST: "요청이 올바르지 않습니다.",
   FORBIDDEN: "허용되지 않은 요청입니다.",

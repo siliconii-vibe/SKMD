@@ -52,6 +52,8 @@ type AsideStatus = { state: "ok" | "login" | "down"; account?: string; detail: s
 export type LoginStatus = { aside: AsideStatus; cms: SiteLoginState; sk: SiteLoginState; at: number; busy: boolean };
 
 export const getLoginStatus = (fresh = false) => request<LoginStatus>(`/api/status?${q({ fresh })}`);
+/** 서버 PC 의 Aside 앱을 켠다(이미 켜져 있으면 앞으로 가져온다). 계정 로그인은 하지 않는다. */
+export const launchAside = () => request<{ launched: true }>("/api/aside/launch", { method: "POST", headers: LOCAL });
 export const getConfig = () => request<{ registrant: string }>("/api/config");
 /** 그 사이트의 로그인 화면을 서버 PC 의 Aside 창에 눈에 보이게 연다. 비밀번호·2차 인증은 운영자가 그 창에서 직접 한다. */
 export const startLogin = (site: "cms" | "sk") => request<{ started: true }>(`/api/login/${site}`, { method: "POST", headers: LOCAL });

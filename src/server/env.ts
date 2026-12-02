@@ -13,6 +13,7 @@ export const env = {
   imageHost: process.env.IMAGE_HOST ?? "d2c3d01lcpw2ui.cloudfront.net",
   maxItems: int(process.env.MAX_ITEMS, 30),
   asideBin: process.env.ASIDE_BIN ?? "aside",
+  asideApp: process.env.ASIDE_APP ?? "",
   asideProfile: process.env.ASIDE_PROFILE ?? "",
   defaultRegistrant: process.env.DEFAULT_REGISTRANT ?? "",
   logDir: path.join(process.cwd(), "logs"),
