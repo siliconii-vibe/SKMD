@@ -5,8 +5,8 @@ const cfg = require('./config.json');
 if (!cfg.accessCode) { cfg.accessCode = crypto.randomBytes(18).toString('base64url'); fs.writeFileSync(CFG_PATH, JSON.stringify(cfg, null, 2)); }
 const C = require('./cms'), K = require('./sk'), B = require('./bundle'), T = require('./thumb'), BR = require('./browser');
 const VERSION = '2.0.0-aside';
-const HOSTS = [`127.0.0.1:${cfg.port}`, `localhost:${cfg.port}`];
-const LOCAL_ORIGINS = HOSTS.map(h => 'http://' + h);
+const HOSTS = [`127.0.0.1:${cfg.port}`, `localhost:${cfg.port}`].concat(cfg.publicHost ? [cfg.publicHost] : []); // publicHost: ngrok 고정 주소
+const LOCAL_ORIGINS = [`http://127.0.0.1:${cfg.port}`, `http://localhost:${cfg.port}`].concat(cfg.publicHost ? ['https://' + cfg.publicHost] : []);
 const STATUS = { LOGIN_REQUIRED: 401, SK_LOGIN_REQUIRED: 401, LOGIN_MANUAL: 401, LOGIN_FAILED: 401, ACCESS_CODE: 401, NOT_FOUND: 404, QUEUE_FULL: 429 };
 const LOG_DIR = path.join(__dirname, 'logs');
 fs.mkdirSync(LOG_DIR, { recursive: true });
@@ -130,22 +130,23 @@ const deny = (res, code, err) => { res.__code = err || String(code); res.writeHe
 // 접속 코드 비교 (길이가 다르면 거부, 같으면 timingSafeEqual)
 const codeOk = (v) => { const a = Buffer.from(String(v || '')), b = Buffer.from(String(cfg.accessCode || '')); return b.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b); };
 // 로그: 시각, 경로, 상품코드, 결과 코드, cf-connecting-ip (비밀번호·접속 코드는 남기지 않는다)
-const accessLog = (req, res, u) => { try { fs.appendFileSync(path.join(LOG_DIR, 'access.log'), [new Date().toISOString(), req.method, u ? u.pathname : '-', u ? (u.searchParams.get('prod_cd') || '').slice(0, 60) : '', res.__code || res.statusCode, req.headers['cf-connecting-ip'] || 'local'].join('\t') + '\n'); } catch {} };
+const accessLog = (req, res, u) => { try { fs.appendFileSync(path.join(LOG_DIR, 'access.log'), [new Date().toISOString(), req.method, u ? u.pathname : '-', u ? (u.searchParams.get('prod_cd') || '').slice(0, 60) : '', res.__code || res.statusCode, req.headers['cf-connecting-ip'] || String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'local'].join('\t') + '\n'); } catch {} };
 const loginWord = (r, okv) => r === okv ? 'ok' : r && /LOGIN/.test(r.error || '') ? 'login' : 'error';
 http.createServer(async (req, res) => {
   let u = null; res.on('finish', () => { if (u && u.pathname.startsWith('/api/')) accessLog(req, res, u); });
   if (!HOSTS.includes(req.headers.host)) return deny(res, 403);
   // CORS: 허용한 github.io 출처만. 같은 PC(127.0.0.1)에서 연 화면은 그대로 통과
   const origin = req.headers.origin, remoteOk = !!cfg.allowedOrigin && origin === cfg.allowedOrigin;
-  if (req.method === 'OPTIONS') { if (!remoteOk) return deny(res, 403); res.writeHead(204, { 'Access-Control-Allow-Origin': origin, Vary: 'Origin', 'Access-Control-Allow-Headers': 'x-access-code, x-local', 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Max-Age': '600' }); return res.end(); }
+  if (req.method === 'OPTIONS') { if (!remoteOk) return deny(res, 403); res.writeHead(204, { 'Access-Control-Allow-Origin': origin, Vary: 'Origin', 'Access-Control-Allow-Headers': 'x-access-code, x-local, ngrok-skip-browser-warning', 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Max-Age': '600' }); return res.end(); }
   if (!['GET', 'POST'].includes(req.method)) return deny(res, 403);
   if (origin && !remoteOk && !LOCAL_ORIGINS.includes(origin)) return deny(res, 403);
   if (remoteOk) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin'); res.setHeader('Access-Control-Expose-Headers', 'X-Margin'); }
   try {
     u = new URL(req.url, 'http://x');
     const cd = (u.searchParams.get('prod_cd') || '').trim(), badCd = !cd || cd.length > 60 || /[\x00-\x1f]/.test(cd);
-    // 터널을 거친 요청(cf-connecting-ip 있음)은 접속 코드가 맞아야 한다
-    if ((req.headers['cf-connecting-ip'] || remoteOk) && u.pathname.startsWith('/api/') && !codeOk(req.headers['x-access-code'])) return deny(res, 401, 'ACCESS_CODE');
+    // 원격 요청(ngrok 주소로 들어옴 · 프록시를 거침 · github.io 출처)은 /api/* 마다 접속 코드가 맞아야 한다
+    const remote = (!!cfg.publicHost && req.headers.host === cfg.publicHost) || !!req.headers['x-forwarded-for'] || !!req.headers['cf-connecting-ip'];
+    if ((remote || remoteOk) && u.pathname.startsWith('/api/') && !codeOk(req.headers['x-access-code'])) return deny(res, 401, 'ACCESS_CODE');
     if (u.pathname === '/api/health') { const q = BR.queue(); const st = status || { cms: 'unknown', sk: 'unknown' }; return json(res, { ok: true, queue: q.waiting + q.running + jobWaiting, cmsLogin: st.cms, skLogin: st.sk, version: VERSION }); }
     if (req.method === 'POST') { // 커스텀 헤더 요구: 다른 사이트에서 몰래 호출하지 못하게
       if (!['/api/bundle', '/api/setjob', '/api/promo', '/api/openlogin'].includes(u.pathname) || req.headers['x-local'] !== '1') return deny(res, 403);

@@ -25,9 +25,16 @@ const BTN = 'rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white 
 const EMPTY = 'p-10 text-center text-sm text-slate-500';
 function toast(msg, ok) { const t = el('div', 'max-w-md rounded-lg px-4 py-3 text-sm text-white shadow-lg ' + (ok ? 'bg-emerald-600' : 'bg-red-600'), msg); const host = document.querySelector('dialog[open]'), box = document.getElementById('toasts'); (host || document.body).append(box); box.append(t); setTimeout(() => t.remove(), ok ? 15000 : 30000); }
 const LOCAL = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
-const SERVER = LOCAL ? Promise.resolve({ api: '', code: '' }) : fetch('server.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).catch(() => ({ api: null, code: '', updated: '' }));
+// ngrok 고정 주소로 연 경우: 같은 서버로 요청하고, 접속 코드는 공유 링크의 ?k= 값을 이 브라우저에 저장해 쓴다
+const NGROK = /.ngrok(-free)?.(app|dev)$/.test(location.hostname);
+const NGROK_CODE = (() => { if (!NGROK) return ''; const q = new URLSearchParams(location.search), k = q.get('k'); let v = '';
+  if (k) { try { localStorage.setItem('bm:k', k); } catch {} v = k; q.delete('k'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); }
+  else { try { v = localStorage.getItem('bm:k') || ''; } catch {} }
+  if (!v) addEventListener('DOMContentLoaded', () => { const n = document.createElement('div'); n.className = 'mb-4 rounded-lg bg-amber-100 px-4 py-3 text-sm text-amber-900'; n.textContent = '접속 코드가 없습니다. 공유 링크(…?k=…)로 다시 들어와 주세요.'; document.body.prepend(n); toast('접속 코드가 없습니다. 공유 링크(…?k=…)로 다시 들어와 주세요.', false); });
+  return v; })();
+const SERVER = LOCAL ? Promise.resolve({ api: '', code: '' }) : NGROK ? Promise.resolve({ api: '', code: NGROK_CODE }) : fetch('server.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).catch(() => ({ api: null, code: '', updated: '' }));
 const DOWN = (c) => '서버 PC가 꺼져 있거나 주소가 바뀌었습니다' + (c && c.updated ? ` (마지막 갱신 ${new Date(c.updated).toLocaleString()})` : '');
-async function sfetch(url, opt = {}) { const c = await SERVER; if (c.api == null) throw Object.assign(new Error(DOWN(c)), { code: 'DOWN' }); const h = Object.assign({}, opt.headers || {}); if (c.code) h['x-access-code'] = c.code; try { return await fetch(c.api + url, Object.assign({}, opt, { headers: h })); } catch { throw Object.assign(new Error(LOCAL ? '로컬 서버에 연결할 수 없습니다.' : DOWN(c)), { code: 'DOWN' }); } }
+async function sfetch(url, opt = {}) { const c = await SERVER; if (c.api == null) throw Object.assign(new Error(DOWN(c)), { code: 'DOWN' }); const h = Object.assign({ 'ngrok-skip-browser-warning': '1' }, opt.headers || {}); if (c.code) h['x-access-code'] = c.code; try { return await fetch(c.api + url, Object.assign({}, opt, { headers: h })); } catch { throw Object.assign(new Error(LOCAL ? '로컬 서버에 연결할 수 없습니다.' : DOWN(c)), { code: 'DOWN' }); } }
 async function api(url, opt) { let r; const res = await sfetch(url, opt); try { r = await res.json(); } catch { throw new Error(LOCAL ? '로컬 서버에 연결할 수 없습니다.' : DOWN(await SERVER)); } if (r.error) throw Object.assign(new Error((ERR[r.error] || '알 수 없는 오류') + (r.detail ? ` (${r.detail})` : '')), { code: r.error }); return r; }
 async function createBundle(cd, b, submit) {
   const t = b.textContent, all = [...document.querySelectorAll('.sk-bundle')]; all.forEach(x => { x.disabled = true; }); b.textContent = (submit ? '등록' : '입력') + ' 중… (1분 내외)';
