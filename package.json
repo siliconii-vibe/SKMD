@@ -1,8 +1,8 @@
 {
   "name": "skmd-bundle-maker",
   "private": true,
-  "version": "3.0.0",
-  "description": "번들메이커 (SKMD) - TypeScript + Next.js",
+  "version": "4.0.0",
+  "description": "번들메이커 (SKMD) - 운영자 모드: Aside + Next.js",
   "engines": {
     "node": ">=20"
   },
@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
-    "knip": "knip"
+    "knip": "knip",
+    "doctor": "tsx --conditions react-server scripts/doctor.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
@@ -24,13 +25,11 @@
     "clsx": "^2.1.1",
     "lucide-react": "^1.85.0",
     "next": "^16.4.6",
-    "playwright-core": "^1.65.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "server-only": "^0.0.1",
     "tailwind-merge": "^3.7.3",
     "xlsx": "^0.18.5",
-    "yaml": "^2.9.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {

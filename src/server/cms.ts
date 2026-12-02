@@ -1,12 +1,8 @@
 import "server-only";
-// CMS 조회 전용. 요청한 사용자의 저장 세션으로 서버가 직접 HTTP 요청한다(액션 카탈로그 actions/cms/*.yaml). 브라우저·Aside 를 쓰지 않는다.
-// 화면 JS 가 꼭 필요한 상세 화면 읽기만 저장 세션을 넣은 헤드리스 Chrome 에서 실행한다.
+// CMS 조회 전용. 운영자가 Aside 에 로그인해 둔 CMS 세션으로만 읽는다.
 import { z } from "zod";
-import { isFail, type Fail } from "./aside";
-import { runAction } from "./catalog/runner";
-import { runHeadless } from "./catalog/headless";
+import { runInTab, isFail, type Fail } from "./aside";
 import { env } from "./env";
-import type { Ctx } from "./guard";
 import type { CmpsResponse, CostsResponse, DetailResponse, ProductRow, ProductsResponse } from "@/shared/types";
 import { sumCost } from "@/shared/rules/margin";
 
@@ -15,81 +11,64 @@ const OPO_WH = "WH000028"; // 오포
 const SALES_DAYS = 14;
 const TTL = 5 * 60 * 1000;
 
-const listResp = z.object({ data: z.array(z.record(z.string(), z.unknown())) });
-const getList = z.object({ err: z.union([z.number(), z.string()]), data: z.array(z.record(z.string(), z.unknown())).optional() });
-// IMS API 는 응답 키가 대문자로 온다(화면의 apiHelper 가 소문자로 바꿔 줄 뿐)
-const imsResp = z.object({ ResultCode: z.string(), ResultMessage: z.string().optional(), Data: z.array(z.record(z.string(), z.unknown())).nullable().optional() });
-const pool = async <T, R>(items: T[], n: number, fn: (x: T) => Promise<R>): Promise<R[]> => {
-  const out: R[] = new Array<R>(items.length);
-  let i = 0;
-  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k] as T); } }));
-  return out;
-};
-const str = (v: unknown) => (v == null ? "" : String(v));
-const lc = (v: unknown) => str(v).trim().toLowerCase();
-
-async function call<T>(ctx: Ctx, id: string, params: Record<string, string | number | undefined>, schema: z.ZodType<T>): Promise<T | Fail> {
-  const r = await runAction(ctx.key, id, params);
-  if (isFail(r)) return r;
-  const v = schema.safeParse(r);
-  return v.success ? v.data : { error: "CMS_ERROR", detail: "응답 형식" };
+/** CMS 페이지를 열고 H.page(A.arg)를 페이지 안에서 실행한다. 페이지 함수는 자기 완결형이어야 한다. */
+function run<A, R>(url: string, page: (arg: A) => unknown, arg: A, schema: z.ZodType<R>, title: string): Promise<R | Fail> {
+  return runInTab<{ url: string; arg: A }, R, { page: typeof page }>({
+    url: "about:blank", args: { url, arg }, helpers: { page }, schema, title,
+    job: async (t, A, H) => {
+      const e = await cmsOpen(t, A.url);
+      if (e) return { error: e };
+      return (await t.evaluate(H.page, A.arg)) as R; // 페이지가 돌려준 값은 runInTab 이 zod 로 검증한다
+    },
+  });
 }
 
-// 화면 JS gfnGetFlagName("prod_gbn", …) 과 같은 표
-const PROD_GBN: Record<string, string> = { SG: "단일상품", ST: "세트상품", PB: "PB기획상품", SP: "Sample", PR: "프로모션코드", CL: "부진재고" };
-const FIELDS = ["prod_cd", "prod_nm", "prod_gbn", "mnuf_nm", "bar_code", "brand_nm", "line_nm", "class1_nm", "class2_nm", "price", "use_yn", "rgst_user"] as const;
-const mapRow = (x: Record<string, unknown>): ProductRow => {
-  const o = Object.fromEntries(FIELDS.map((k) => [k, str(x[k])])) as ProductRow;
-  o.prod_gbn = PROD_GBN[str(x.prod_gbn)] || str(x.prod_gbn);
-  return o;
-};
+const rowSchema = z.object({
+  prod_cd: z.string(), prod_nm: z.string(), prod_gbn: z.string(), mnuf_nm: z.string(), bar_code: z.string(), brand_nm: z.string(),
+  line_nm: z.string(), class1_nm: z.string(), class2_nm: z.string(), price: z.string(), use_yn: z.string(), rgst_user: z.string(),
+});
+const scanSchema = z.object({ rows: z.array(rowSchema), capped: z.boolean() });
+type ScanArgs = { mode: "base" } | { mode: "class"; c: string };
 
 // ── 세트상품 목록 ──
-// CMS 목록 API는 한 번의 검색에 최대 1,001건까지만 돌려준다. 기본 조회: 세트상품 최근 1,000건 / 추가 불러오기: 기능구분1별로 나눠 검색(1,000건이 넘는 묶음은 상품코드 글자별로 다시 나눔)해서 합친다.
-async function query(ctx: Ctx, extra: Record<string, string>): Promise<{ rows: ProductRow[]; capped: boolean } | Fail> {
-  const rows: ProductRow[] = [];
-  let capped = false;
-  for (let p = 1; p <= 10; p++) {
-    const r = await call(ctx, "cms.prod.list", { page: p, prod_gbn: "ST", ...extra }, listResp);
-    if (isFail(r)) return r;
-    const d0 = r.data[0];
-    if (p === 1 && d0 && Number(d0.record_count) > 1000) capped = true;
-    r.data.forEach((x) => rows.push(mapRow(x)));
-    if (r.data.length < 100) break;
-  }
-  return { rows, capped };
-}
-
-const codeResp = z.object({ code: z.array(z.object({ gbn_cd: z.string(), cd: z.string(), cd_nm_kor: z.unknown() })) });
-async function classCodes(ctx: Ctx): Promise<string[] | Fail> {
-  const r = await call(ctx, "cms.code.all", {}, codeResp);
-  return isFail(r) ? r : r.code.filter((c) => c.gbn_cd === "P003").map((c) => c.cd);
-}
-
-async function scanClass(ctx: Ctx, c: string): Promise<{ rows: ProductRow[]; capped: boolean } | Fail> {
-  const seen = new Map<string, ProductRow>();
-  let capped = false;
-  const r = await query(ctx, { class1: c });
-  if (isFail(r)) return r;
-  r.rows.forEach((x) => seen.set(x.prod_cd, x));
+// CMS 목록 API는 한 번의 검색에 최대 1,001건까지만 돌려준다. 등록자 검색 조건은 없고 상품구분(prod_gbn=ST)·기능구분1(class1)·상품코드(prod_cd) 조건은 서버에서 걸러진다.
+// 기본 조회: 세트상품 최근 1,000건 / 추가 불러오기: 기능구분1별로 나눠 검색(1,000건이 넘는 묶음은 상품코드 글자별로 다시 나눔)해서 합친다.
+const scan = (a: ScanArgs) => run(env.cms + "/Code/ProdList", async (A: ScanArgs) => {
+  const FIELDS = ["prod_cd", "prod_nm", "prod_gbn", "mnuf_nm", "bar_code", "brand_nm", "line_nm", "class1_nm", "class2_nm", "price", "use_yn", "rgst_user"];
+  const call = (o: object) => jQuery.ajax({ url: "/ProdProcess/List", type: "GET", dataType: "json", contentType: "Application/json",
+    data: Object.assign({ mode: "R00", key_val: "", block_gbn: "F", block_pages: 10, page_rows: 100, curr_block: 1, curr_page: 1, base_key: "", curr_lang: "KOR", prod_gbn: "ST" }, o) });
+  const map = (x: PageRow) => { const o: Record<string, string> = {}; FIELDS.forEach((k) => { o[k] = x[k] == null ? "" : String(x[k]); }); o.prod_gbn = gfnGetFlagName("prod_gbn", x.prod_gbn) || String(x.prod_gbn); return o; };
+  const query = async (extra: object) => {
+    const rows: Record<string, string>[] = []; let capped = false;
+    for (let p = 1; p <= 10; p++) {
+      const d = ((await call(Object.assign({ curr_page: p }, extra))).data) || [];
+      const d0 = d[0];
+      if (p === 1 && d0 && Number(d0.record_count) > 1000) capped = true;
+      d.forEach((x) => rows.push(map(x)));
+      if (d.length < 100) break;
+    }
+    return { rows, capped };
+  };
+  if (A.mode === "base") { const r = await query({}); return { rows: r.rows, capped: r.capped, queries: 1 }; }
+  const seen = new Map<string, Record<string, string>>(); let capped = false, queries = 0;
+  const add = (rows: Record<string, string>[]) => rows.forEach((x) => seen.set(x.prod_cd as string, x));
+  const r = await query({ class1: A.c }); queries++; add(r.rows);
   if (r.capped) {
     let sub = 0;
-    const parts = await pool([..."0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"], 6, (ch) => query(ctx, { class1: c, prod_cd: ch }));
-    for (const q of parts) {
-      if (isFail(q)) return q;
-      q.rows.forEach((x) => seen.set(x.prod_cd, x)); sub += q.rows.length; if (q.capped) capped = true;
-    }
+    for (const ch of "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ") { const q = await query({ class1: A.c, prod_cd: ch }); queries++; add(q.rows); sub += q.rows.length; if (q.capped) capped = true; }
     if (sub < 1000) capped = true;
   }
-  return { rows: [...seen.values()], capped };
-}
+  return { rows: [...seen.values()], capped, queries };
+}, a, scanSchema, "CMS 세트상품 목록");
 
-async function scanFull(ctx: Ctx): Promise<{ rows: ProductRow[]; capped: boolean } | Fail> {
-  const cls = await classCodes(ctx);
+const clsSchema = z.object({ cls: z.array(z.string()) });
+async function scanFull(): Promise<{ rows: ProductRow[]; capped: boolean } | Fail> {
+  const cls = await run(env.cms + "/Code/ProdList", () => ({ cls: [...document.querySelectorAll<HTMLOptionElement>('select[name="class1"] option')].map((o) => o.value).filter(Boolean) }), null, clsSchema, "CMS 기능구분");
   if (isFail(cls)) return cls;
   const seen = new Map<string, ProductRow>();
   let capped = false;
-  for (const r of await pool(cls, 3, (c) => scanClass(ctx, c))) {
+  for (const c of cls.cls) { // 기능구분1 하나씩 따로 실행 (한 번에 다 돌리면 Aside 실행 제한 120초를 넘는다)
+    const r = await scan({ mode: "class", c });
     if (isFail(r)) return r;
     r.rows.forEach((x) => seen.set(x.prod_cd, x));
     capped = capped || r.capped;
@@ -98,33 +77,34 @@ async function scanFull(ctx: Ctx): Promise<{ rows: ProductRow[]; capped: boolean
 }
 
 type Cache = { at: number; full: boolean; capped: boolean; rows: Map<string, ProductRow>; pending: Promise<Cache | Fail>; fullP?: Promise<{ rows: ProductRow[]; capped: boolean } | Fail> | null };
+const KEY = "operator";
 const caches = ((globalThis as unknown as { __bmListCache?: Map<string, Cache> }).__bmListCache ??= new Map<string, Cache>());
 
-function base(ctx: Ctx, refresh: boolean): Cache {
-  const cur = caches.get(ctx.key);
+function base(refresh: boolean): Cache {
+  const cur = caches.get(KEY);
   if (refresh || !cur || Date.now() - cur.at > TTL) {
     const g = { at: Date.now(), full: false, capped: false, rows: new Map<string, ProductRow>() } as Cache;
-    g.pending = query(ctx, {}).then((r) => {
-      if (isFail(r)) { if (caches.get(ctx.key) === g) caches.delete(ctx.key); return r; }
+    g.pending = scan({ mode: "base" }).then((r) => {
+      if (isFail(r)) { if (caches.get(KEY) === g) caches.delete(KEY); return r; }
       g.rows = new Map(r.rows.map((x) => [x.prod_cd, x]));
       g.capped = r.capped;
       return g;
     });
-    caches.set(ctx.key, g);
+    caches.set(KEY, g);
     return g;
   }
   return cur;
 }
 
 /** 등록자는 쉼표로 여러 명 */
-export async function list(ctx: Ctx, who: string, page: number, refresh: boolean, more: boolean): Promise<ProductsResponse | Fail> {
+export async function list(who: string, page: number, refresh: boolean, more: boolean): Promise<ProductsResponse | Fail> {
   const key = String(who || "").trim().toLowerCase();
   const names = key ? new Set(key.split(",").map((s) => s.trim()).filter(Boolean)) : null;
-  const g = base(ctx, refresh);
+  const g = base(refresh);
   const r0 = await g.pending;
   if (isFail(r0)) return r0;
   if (more && !g.full) {
-    g.fullP ??= scanFull(ctx).then((r) => {
+    g.fullP ??= scanFull().then((r) => {
       if (!isFail(r)) { r.rows.forEach((x) => { if (!g.rows.has(x.prod_cd)) g.rows.set(x.prod_cd, x); }); g.full = true; g.capped = r.capped; }
       g.fullP = null;
       return r;
@@ -132,26 +112,28 @@ export async function list(ctx: Ctx, who: string, page: number, refresh: boolean
     const r = await g.fullP;
     if (r && isFail(r)) return r;
   }
-  const all = [...g.rows.values()].filter((x) => !names || names.has(lc(x.rgst_user)));
+  const all = [...g.rows.values()].filter((x) => !names || names.has(String(x.rgst_user || "").trim().toLowerCase()));
   const size = env.maxItems;
   const pages = Math.max(1, Math.ceil(all.length / size));
   const pg = Math.min(Math.max(1, page | 0 || 1), pages);
   return { rows: all.slice((pg - 1) * size, pg * size), total: all.length, page: pg, pages, size, scanned: g.rows.size, full: g.full, capped: g.capped, canMore: !g.full && all.length < 10 };
 }
 
+const nameSchema = z.object({ name: z.string() });
 /** CMS에 등록된 상품명 (상품코드가 정확히 일치하는 행) */
-export async function name(ctx: Ctx, cd: string): Promise<{ name: string } | Fail> {
-  const r = await call(ctx, "cms.prod.list", { page: 1, prod_cd: cd }, listResp);
-  if (isFail(r)) return r;
-  const m = r.data.filter((x) => lc(x.prod_cd) === cd.toLowerCase());
-  const m0 = m[0];
-  return m.length === 1 && m0 && str(m0.prod_nm).trim() ? { name: str(m0.prod_nm).trim() } : { error: "NOT_FOUND" };
+export function name(cd: string): Promise<{ name: string } | Fail> {
+  return run(env.cms + "/Code/ProdList", async (cd: string): Promise<{ name: string } | { error: "NOT_FOUND" }> => {
+    const r = await jQuery.ajax({ url: "/ProdProcess/List", type: "GET", dataType: "json", contentType: "Application/json",
+      data: { mode: "R00", key_val: "", block_gbn: "F", block_pages: 10, page_rows: 100, curr_block: 1, curr_page: 1, base_key: "", curr_lang: "KOR", prod_cd: cd } });
+    const m = ((r && r.data) || []).filter((x) => String(x.prod_cd || "").trim().toLowerCase() === cd.toLowerCase());
+    const m0 = m[0];
+    return m.length === 1 && m0 && String(m0.prod_nm || "").trim() ? { name: String(m0.prod_nm).trim() } : { error: "NOT_FOUND" };
+  }, cd, nameSchema, "CMS 상품명");
 }
 
 const detailSchema = z.object({ sections: z.array(z.object({ title: z.string(), fields: z.array(z.tuple([z.string(), z.string()])) })) });
-/** 상세: 화면 JS 가 채우는 선택·라디오 값이 필요해 저장 세션을 넣은 헤드리스 Chrome 에서 화면의 DOM 을 읽는다. */
-export async function detail(ctx: Ctx, cd: string): Promise<DetailResponse | Fail> {
-  const r = await runHeadless(ctx.key, "cms", env.cms + "/Code/ProdEdit?mode=MOD&key_val=" + encodeURIComponent(cd) + "&prod_cd=" + encodeURIComponent(cd), cd, (cd: string) => {
+export function detail(cd: string): Promise<DetailResponse | Fail> {
+  return run(env.cms + "/Code/ProdEdit?mode=MOD&key_val=" + encodeURIComponent(cd) + "&prod_cd=" + encodeURIComponent(cd), (cd: string) => {
     const f = document.querySelector<HTMLFormElement>("form[name=frmMain]");
     const pick = (n: string) => {
       if (!f) return "";
@@ -171,115 +153,167 @@ export async function detail(ctx: Ctx, cd: string): Promise<DetailResponse | Fai
       ["통관 · 메모", { entry_nm: "미국통관 상품명", cpnp_no: "CPNP", scpn_no: "SCPN", remk: "비고" }],
     ];
     return { sections: S.map(([title, m]) => ({ title, fields: Object.entries(m).map(([k, l]): [string, string] => [l, k === "cate" ? (document.querySelector("#cateValue") || { textContent: "" }).textContent || "" : pick(k)]) })) };
-  });
-  if (isFail(r)) return r;
-  if ("error" in r) return { error: "NOT_FOUND" };
-  const v = detailSchema.safeParse(r);
-  return v.success ? v.data : { error: "CMS_ERROR", detail: "응답 형식" };
+  }, cd, detailSchema, "CMS 상세");
 }
 
-const CMPS_KEYS = ["prod_cd", "prod_nm", "qty", "mnuf_nm", "brand_nm", "line_nm", "class1_nm", "class2_nm", "weight", "price"] as const;
-export async function cmps(ctx: Ctx, cd: string): Promise<CmpsResponse | Fail> {
-  const j = await call(ctx, "cms.prod.cmps", { prod_cd: cd }, getList);
-  if (isFail(j)) return j;
-  if (j.err != 0) return { error: "CMS_ERROR" };
-  return { rows: (j.data ?? []).map((x) => Object.fromEntries(CMPS_KEYS.map((k) => [k, str(x[k])])) as CmpsResponse["rows"][number]) };
+const cmpsSchema = z.object({ rows: z.array(z.object({
+  prod_cd: z.string(), prod_nm: z.string(), qty: z.string(), mnuf_nm: z.string(), brand_nm: z.string(), line_nm: z.string(), class1_nm: z.string(), class2_nm: z.string(), weight: z.string(), price: z.string(),
+})) });
+export function cmps(cd: string): Promise<CmpsResponse | Fail> {
+  return run(env.cms + "/Code/ProdCmps?prod_cd=" + encodeURIComponent(cd), async (cd: string): Promise<{ rows: Record<string, string>[] } | { error: "CMS_ERROR" }> => {
+    const r = await jQuery.ajax({ url: "/Sys/GetList", type: "GET", dataType: "json", contentType: "Application/json", data: { sp_name: "USP_PROD", sp_mode: "R07", prod_cd: cd } });
+    if (!r || r.err != 0) return { error: "CMS_ERROR" };
+    return { rows: (r.data || []).map((x) => { const o: Record<string, string> = {}; ["prod_cd", "prod_nm", "qty", "mnuf_nm", "brand_nm", "line_nm", "class1_nm", "class2_nm", "weight", "price"].forEach((k) => { o[k] = x[k] == null ? "" : String(x[k]); }); return o; }) };
+  }, cd, cmpsSchema, "CMS 상품구성");
 }
 
 // ── 번들 재고 산정용 데이터: SK-WH(WH000045) 가용재고 + 최근 14일 온라인 판매수량 ──
-// 가용재고 = 재고 리포트의 avail_qty (재고 − 홀드), 판매수량 = 매출순서-상품의 qtot (온라인, 취소 포함)
-const ymd = (d: Date) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
-
-async function stockRows(ctx: Ctx, code: string, wh: string): Promise<Record<string, unknown>[] | Fail> {
-  const r = await call(ctx, "cms.ims.stock", { prod_cd: code, whouse_cd: wh }, imsResp);
-  if (isFail(r)) return r;
-  if (r.ResultCode !== "0000") return { error: "CMS_ERROR", detail: r.ResultMessage ?? "" };
-  return (r.Data ?? []).filter((x) => lc(x.prod_cd) === code.toLowerCase());
-}
-
+// 가용재고 = 재고 리포트(/ImsReport/Stock)의 avail_qty (재고 − 홀드), 판매수량 = 매출순서-상품(/ImsReport/SaleSeqProd)의 qtot (온라인, 취소 포함)
+const outSchema = z.object({ out: z.record(z.string(), z.number()) });
 /** 최근 SALES_DAYS일 온라인 판매수량(SK-WH, 취소 포함) */
-export async function salesRecent(ctx: Ctx, list: string[]): Promise<{ out: Record<string, number> } | Fail> {
-  const now = new Date();
-  const res = await pool(list, 4, async (c) => {
-    const r = await call(ctx, "cms.ims.sales-seq-prod", { sdt: ymd(new Date(now.getTime() - SALES_DAYS * 864e5)), edt: ymd(now), whouse_cd: SK_WH, prod_cd: c }, imsResp);
-    if (isFail(r)) return r;
-    if (r.ResultCode !== "0000") return { error: "CMS_ERROR" as const, detail: r.ResultMessage ?? "" };
-    return { c, n: (r.Data ?? []).filter((x) => lc(x.prod_cd) === c.toLowerCase()).reduce((s, x) => s + (Number(x.qtot) || 0), 0) };
-  });
-  const out: Record<string, number> = {};
-  for (const r of res) { if ("error" in r) return r; out[r.c] = r.n; }
-  return { out };
+export function salesRecent(list: string[]): Promise<{ out: Record<string, number> } | Fail> {
+  return run(env.cms + "/ImsReport/SaleSeqProd", async (a: { codes: string[]; wh: string; days: number }): Promise<{ out: Record<string, number> } | { error: "CMS_ERROR"; detail?: string }> => {
+    await new Promise((r) => setTimeout(r, 1500));
+    const f = (d: Date) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    const now = new Date();
+    const base = getRequestParam("frmMain");
+    Object.assign(base, { curr_lang: "KOR", comp_cd: "CO000001", whouse_cd: a.wh, onoff_gbn: "O", sdt: f(new Date(now.getTime() - a.days * 864e5)), edt: f(now) });
+    const out: Record<string, number> = {};
+    for (const c of a.codes) {
+      apiHelper.setting({ config: enumApiType.ims, endpoint: "/api/get/report/sales/seq-prod", data: Object.assign({}, base, { prod_cd: c }) });
+      const r = await apiHelper.sendGet();
+      if (r.resultCode !== "0000") return { error: "CMS_ERROR", detail: String(r.resultMessage ?? "") };
+      const m = (r.data || []).filter((x) => String(x.prod_cd || "").trim().toLowerCase() === c.toLowerCase());
+      out[c] = m.reduce((s, x) => s + (Number(x.qtot) || 0), 0);
+    }
+    return { out };
+  }, { codes: list, wh: SK_WH, days: SALES_DAYS }, outSchema, "CMS 판매수량");
 }
 
 /** 번들 재고 산정용: 구성품별 SK-WH 가용재고 + 최근 14일 판매수량 */
-export async function stockSales(ctx: Ctx, codes: string[]): Promise<{ data: Record<string, { avail: number; salesRecent: number }> } | Fail> {
+export async function stockSales(codes: string[]): Promise<{ data: Record<string, { avail: number; salesRecent: number }> } | Fail> {
   const list = [...new Set(codes.map((c) => String(c).trim()).filter(Boolean))];
-  const av = await pool(list, 4, async (c) => { const r = await stockRows(ctx, c, SK_WH); return isFail(r) ? r : { c, n: r.reduce((s, x) => s + (Number(x.avail_qty) || 0), 0) }; });
-  const avail: Record<string, number> = {};
-  for (const r of av) { if ("error" in r) return r; avail[r.c] = r.n; }
-  const sales = await salesRecent(ctx, list);
+  const avail = await run(env.cms + "/ImsReport/Stock", async (a: { codes: string[]; wh: string }): Promise<{ out: Record<string, number> } | { error: "CMS_ERROR"; detail?: string }> => {
+    await new Promise((r) => setTimeout(r, 1500));
+    const base = getRequestParam("frmMain");
+    Object.assign(base, { curr_lang: "KOR", comp_cd: "CO000001", whouse_cd: a.wh, sdt: "", edt: "", qty: "0" });
+    const out: Record<string, number> = {};
+    for (const c of a.codes) {
+      apiHelper.setting({ config: enumApiType.ims, endpoint: "/api/get/report/stock/stocks", data: Object.assign({}, base, { prod_cd: c }) });
+      const r = await apiHelper.sendGet();
+      if (r.resultCode !== "0000") return { error: "CMS_ERROR", detail: String(r.resultMessage ?? "") };
+      const m = (r.data || []).filter((x) => String(x.prod_cd || "").trim().toLowerCase() === c.toLowerCase());
+      out[c] = m.reduce((s, x) => s + (Number(x.avail_qty) || 0), 0);
+    }
+    return { out };
+  }, { codes: list, wh: SK_WH }, outSchema, "CMS 가용재고");
+  if (isFail(avail)) return avail;
+  const sales = await salesRecent(list);
   if (isFail(sales)) return sales;
-  return { data: Object.fromEntries(list.map((c) => [c, { avail: avail[c] ?? 0, salesRecent: sales.out[c] ?? 0 }])) };
+  return { data: Object.fromEntries(list.map((c) => [c, { avail: avail.out[c] ?? 0, salesRecent: sales.out[c] ?? 0 }])) };
 }
 
-// ── 번들 마진 계산용: 구성품별 공급가(평균단가)·SK-WH 가용재고·오포 가용재고 ──
-// 공급가 = 전 창고 평균단가(stock_ucost, KRW). 가용재고 = 재고 − 홀드(avail_qty)
-export async function compInfo(ctx: Ctx, codes: string[]): Promise<{ data: Record<string, { ucost: number; skAvail: number; opoAvail: number }> } | Fail> {
-  const list = [...new Set(codes.map((c) => String(c).trim()).filter(Boolean))];
-  const sum = (rows: Record<string, unknown>[]) => rows.reduce((s, x) => s + (Number(x.avail_qty) || 0), 0);
-  const res = await pool(list, 3, async (c) => {
-    const all = await stockRows(ctx, c, ""); if (isFail(all)) return all;
-    const sk = await stockRows(ctx, c, SK_WH); if (isFail(sk)) return sk;
-    const opo = await stockRows(ctx, c, OPO_WH); if (isFail(opo)) return opo;
-    const a0 = all[0];
-    return { c, v: { ucost: a0 ? Number(a0.stock_ucost) || 0 : 0, skAvail: sum(sk), opoAvail: sum(opo) } };
-  });
-  const data: Record<string, { ucost: number; skAvail: number; opoAvail: number }> = {};
-  for (const r of res) { if ("error" in r) return r; data[r.c] = r.v; }
-  return { data };
+// ── 번들 마진 계산용: 구성품별 공급가(평균단가)·SK-WH 가용재고·오포 가용재고 (CMS 재고 리포트 /ImsReport/Stock) ──
+// 공급가 = 전 창고 평균단가(stock_ucost, KRW) — 마진 시트의 '입력.재고' 평균 단가와 같은 값. 가용재고 = 재고 − 홀드(avail_qty)
+const infoSchema = z.object({ data: z.record(z.string(), z.object({ ucost: z.number(), skAvail: z.number(), opoAvail: z.number() })) });
+export function compInfo(codes: string[]): Promise<{ data: Record<string, { ucost: number; skAvail: number; opoAvail: number }> } | Fail> {
+  return run(env.cms + "/ImsReport/Stock", async (a: { codes: string[]; sk: string; opo: string }): Promise<{ data: Record<string, { ucost: number; skAvail: number; opoAvail: number }> } | { error: "CMS_ERROR"; detail?: string }> => {
+    await new Promise((r) => setTimeout(r, 1500));
+    const base = getRequestParam("frmMain");
+    Object.assign(base, { curr_lang: "KOR", comp_cd: "CO000001", sdt: "", edt: "", qty: "0", biz_curr: "1", xrate: "1" });
+    const get = async (code: string, wh: string) => {
+      apiHelper.setting({ config: enumApiType.ims, endpoint: "/api/get/report/stock/stocks", data: Object.assign({}, base, { prod_cd: code, whouse_cd: wh }) });
+      const r = await apiHelper.sendGet();
+      if (r.resultCode !== "0000") throw new Error(String(r.resultMessage || "CMS"));
+      return (r.data || []).filter((x) => String(x.prod_cd || "").trim().toLowerCase() === code.toLowerCase());
+    };
+    const sum = (rows: PageRow[]) => rows.reduce((s, x) => s + (Number(x.avail_qty) || 0), 0);
+    const out: Record<string, { ucost: number; skAvail: number; opoAvail: number }> = {};
+    try {
+      for (const c of a.codes) {
+        const all = await get(c, ""), sk = await get(c, a.sk), opo = await get(c, a.opo);
+        const a0 = all[0];
+        out[c] = { ucost: a0 ? Number(a0.stock_ucost) || 0 : 0, skAvail: sum(sk), opoAvail: sum(opo) };
+      }
+    } catch (e) { return { error: "CMS_ERROR", detail: String((e as Error).message).slice(0, 80) }; }
+    return { data: out };
+  }, { codes: [...new Set(codes.map((c) => String(c).trim()).filter(Boolean))], sk: SK_WH, opo: OPO_WH }, infoSchema, "CMS 평균단가·재고");
 }
 
-/** CMS의 세트상품 코드 전체(소문자). 처음에는 기능구분별로 나눠 CMS를 훑고, 이후 5분간 보관한다. */
-export async function setCodeSet(ctx: Ctx): Promise<{ set: Set<string>; capped: boolean } | Fail> {
-  const r = await list(ctx, "", 1, false, true);
+/** CMS의 세트상품 코드 전체(소문자). 처음에는 기능구분별로 나눠 CMS를 훑어서 2분 남짓 걸리고, 이후 5분간 보관한다. */
+export async function setCodeSet(): Promise<{ set: Set<string>; capped: boolean } | Fail> {
+  const r = await list("", 1, false, true);
   if (isFail(r)) return r;
-  const g = caches.get(ctx.key);
+  const g = caches.get(KEY);
   if (!g) return { error: "BROWSER" };
   return { set: new Set([...g.rows.keys()].map((c) => c.toLowerCase())), capped: g.capped };
 }
 
+const chunks = <T,>(a: T[], n: number): T[][] => { const o: T[][] = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; };
+const flagSchema = z.object({ set: z.array(z.string()) });
+
 /** 주어진 상품코드들 중 CMS 상품구분이 세트상품인 코드 (코드가 정확히 일치하는 행만 본다). 소량(수백 건 이하)에 쓴다. */
-export async function setFlags(ctx: Ctx, codes: string[]): Promise<{ set: string[] } | Fail> {
-  const uniq = [...new Set(codes.map((c) => String(c).trim()).filter(Boolean))].slice(0, 600);
-  const res = await pool(uniq, 5, async (cd) => {
-    const r = await call(ctx, "cms.prod.list", { page: 1, prod_cd: cd }, listResp);
-    if (isFail(r)) return r;
-    const m = r.data.find((x) => lc(x.prod_cd) === cd.toLowerCase());
-    return { cd, set: !!m && (PROD_GBN[str(m.prod_gbn)] || str(m.prod_gbn)) === "세트상품" };
-  });
+export async function setFlags(codes: string[]): Promise<{ set: string[] } | Fail> {
   const set: string[] = [];
-  for (const r of res) { if ("error" in r) return r; if (r.set) set.push(r.cd.toLowerCase()); }
+  const uniq = [...new Set(codes.map((c) => String(c).trim()).filter(Boolean))].slice(0, 600);
+  for (const part of chunks(uniq, 80)) {
+    const r = await run(env.cms + "/Code/ProdList", async (list: string[]) => {
+      const set: string[] = [];
+      for (const cd of list) {
+        const r = await jQuery.ajax({ url: "/ProdProcess/List", type: "GET", dataType: "json", contentType: "Application/json", data: { mode: "R00", key_val: "", block_gbn: "F", block_pages: 10, page_rows: 100, curr_block: 1, curr_page: 1, base_key: "", curr_lang: "KOR", prod_cd: cd } });
+        const m = ((r && r.data) || []).find((x) => String(x.prod_cd || "").trim().toLowerCase() === cd.toLowerCase());
+        if (m && (gfnGetFlagName("prod_gbn", m.prod_gbn) || String(m.prod_gbn)) === "세트상품") set.push(cd.toLowerCase());
+      }
+      return { set };
+    }, part, flagSchema, "CMS 세트상품 확인");
+    if (isFail(r)) return r;
+    set.push(...r.set);
+  }
   return { set };
 }
 
+const compsOutSchema = z.object({ out: z.record(z.string(), z.array(z.object({ code: z.string(), name: z.string(), qty: z.number() }))) });
+const costSchema = z.object({ cost: z.record(z.string(), z.number()) });
+
 /** 공급가만 빠르게: 여러 세트코드의 구성품과 평균단가를 한 번에 읽는다 (재고·판매량은 읽지 않는다). 한 번에 40건까지. */
-export async function costsBatch(ctx: Ctx, codes: string[]): Promise<CostsResponse | Fail> {
+export async function costsBatch(codes: string[]): Promise<CostsResponse | Fail> {
   const list = [...new Set(codes.map((c) => String(c).trim()).filter(Boolean))].slice(0, 40);
-  const comps = await pool(list, 4, async (cd) => {
-    const j = await call(ctx, "cms.prod.cmps", { prod_cd: cd }, getList);
-    if (isFail(j)) return j;
-    if (j.err != 0) return { error: "CMS_ERROR" as const };
-    return { cd, items: (j.data ?? []).map((x) => ({ code: str(x.prod_cd).trim(), name: str(x.prod_nm), qty: Number(x.qty) || 0 })) };
-  });
-  const out: Record<string, { code: string; name: string; qty: number }[]> = {};
-  for (const r of comps) { if ("error" in r) return r; out[r.cd] = r.items; }
-  const codesAll = [...new Set(Object.values(out).flat().map((x) => x.code))];
-  const costs = await pool(codesAll, 4, async (c) => { const r = await stockRows(ctx, c, ""); if (isFail(r)) return r; const r0 = r[0]; return { c, v: r0 ? Number(r0.stock_ucost) || 0 : 0 }; });
+  const a = await run(env.cms + "/Code/ProdList", async (list: string[]): Promise<{ out: Record<string, { code: string; name: string; qty: number }[]> } | { error: "CMS_ERROR" }> => {
+    const out: Record<string, { code: string; name: string; qty: number }[]> = {};
+    for (const cd of list) {
+      const r = await jQuery.ajax({ url: "/Sys/GetList", type: "GET", dataType: "json", contentType: "Application/json", data: { sp_name: "USP_PROD", sp_mode: "R07", prod_cd: cd } });
+      if (!r || r.err != 0) return { error: "CMS_ERROR" };
+      out[cd] = (r.data || []).map((x) => ({ code: String(x.prod_cd || "").trim(), name: String(x.prod_nm || ""), qty: Number(x.qty) || 0 }));
+    }
+    return { out };
+  }, list, compsOutSchema, "CMS 구성품");
+  if (isFail(a)) return a;
+  const comps = [...new Set(Object.values(a.out).flat().map((x) => x.code))];
   const cost: Record<string, number> = {};
-  for (const r of costs) { if ("error" in r) return r; cost[r.c] = r.v; }
+  for (const part of chunks(comps, 25)) {
+    const r = await run(env.cms + "/ImsReport/Stock", async (comps: string[]): Promise<{ cost: Record<string, number> } | { error: "CMS_ERROR"; detail?: string }> => {
+      await new Promise((r) => setTimeout(r, 1500));
+      const base = getRequestParam("frmMain");
+      Object.assign(base, { curr_lang: "KOR", comp_cd: "CO000001", whouse_cd: "", sdt: "", edt: "", qty: "0", biz_curr: "1", xrate: "1" });
+      const cost: Record<string, number> = {};
+      try {
+        for (const c of comps) {
+          apiHelper.setting({ config: enumApiType.ims, endpoint: "/api/get/report/stock/stocks", data: Object.assign({}, base, { prod_cd: c }) });
+          const r = await apiHelper.sendGet();
+          if (r.resultCode !== "0000") throw new Error(String(r.resultMessage || "CMS"));
+          const m = (r.data || []).filter((x) => String(x.prod_cd || "").trim().toLowerCase() === c.toLowerCase());
+          const m0 = m[0];
+          cost[c] = m0 ? Number(m0.stock_ucost) || 0 : 0;
+        }
+      } catch (e) { return { error: "CMS_ERROR", detail: String((e as Error).message).slice(0, 80) }; }
+      return { cost };
+    }, part, costSchema, "CMS 평균단가");
+    if (isFail(r)) return r;
+    Object.assign(cost, r.cost);
+  }
   const rows: CostsResponse["rows"] = {};
   for (const cd of list) {
-    const cs = (out[cd] ?? []).map((x) => ({ ...x, ucost: cost[x.code] ?? 0 }));
+    const cs = (a.out[cd] ?? []).map((x) => ({ ...x, ucost: cost[x.code] ?? 0 }));
     rows[cd] = { cost: sumCost(cs), costMissing: cs.filter((x) => !x.ucost).map((x) => x.code), comps: cs, none: !cs.length };
   }
   return { rows };

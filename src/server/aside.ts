@@ -1,20 +1,17 @@
 import "server-only";
-// Aside 연결 — 발견 전용(scripts/refresh-catalog.ts): 서버 관리자가 Aside 에 로그인해 둔 세션으로 CMS·스타일코리안 화면을 탐색해
-// 화면의 요청을 모아 actions/*.yaml(액션 카탈로그)을 만든다. 실행 단계에서는 쓰지 않는다(사용자 요청은 서버가 사용자의 저장 세션으로 직접 보낸다).
-// 연결 방식 (spec 4-1 방식 2): `aside mcp`(stdio MCP 서버)에 @modelcontextprotocol/sdk 클라이언트로 상시 연결한다.
-// 공식 Node SDK 는 없다(npm 확인). Aside 공간(프로필·incognito)마다 연결 1개를 열어 두고 재사용하며, 끊기면 다음 호출에서 자동 재연결한다.
-// 나머지 코드는 runInTab() 한 함수만 쓴다. `exec`(AI 브라우징 에이전트)는 절대 호출하지 않는다 — repl·browser_profiles 만.
+// Aside 연결 — 운영자 모드: 서버 PC 운영자가 Aside(앱·계정)에 로그인해 두고, 같은 Aside 기본 공간(프로필)의 CMS·스타일코리안 로그인으로
+// 조회·시험 입력·등록을 모두 한다. 연결 방식: `aside mcp`(stdio MCP 서버)에 @modelcontextprotocol/sdk 클라이언트로 상시 연결한다.
+// 연결 1개를 열어 두고 재사용하며, 끊기면 다음 호출에서 자동 재연결한다. 작업은 직렬 대기열로 한 번에 하나씩 돈다.
+// 나머지 코드는 runInTab() 한 함수만 쓴다. `exec`(AI 브라우징 에이전트)는 절대 호출하지 않는다 — repl 만.
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { execFile } from "node:child_process";
 import { z } from "zod";
+import { asideCommand } from "./aside-cli";
 import { env } from "./env";
 import type { ErrorCode } from "@/shared/errors";
 import { isErrorCode } from "@/shared/errors";
 import type { PageJob } from "./aside-types";
 
-/** 사용자 작업 공간: Aside 프로필(+incognito) 하나 */
-type Space = { id: string; profileId?: string | undefined; incognito: boolean };
 export type Fail = { error: ErrorCode; detail?: string | undefined };
 
 const MARK = /@@RESULT@@([^\s@]*)@@END@@/g;
@@ -23,7 +20,7 @@ const CALL_TIMEOUT = 130_000;
 // ── 직렬 대기열: 브라우저 작업은 한 번에 하나씩, 대기 10건 초과면 QUEUE_FULL ──
 const QMAX = 10;
 type QState = { chain: Promise<unknown>; waiting: number; running: number };
-const g = globalThis as unknown as { __bmQueue?: QState; __bmConns?: Map<string, Conn> };
+const g = globalThis as unknown as { __bmQueue?: QState; __bmConn?: { conn?: Conn | undefined } };
 const Q: QState = (g.__bmQueue ??= { chain: Promise.resolve(), waiting: 0, running: 0 });
 
 function enqueue<T>(job: () => Promise<T>): Promise<T | Fail> {
@@ -42,62 +39,51 @@ function enqueue<T>(job: () => Promise<T>): Promise<T | Fail> {
   return p;
 }
 
-// ── MCP 연결 ──
-type Conn = { key: string; client: Client; closed: boolean };
-const conns: Map<string, Conn> = (g.__bmConns ??= new Map());
-const connecting = new Map<string, Promise<Conn>>();
+// ── MCP 연결 (운영자의 Aside 기본 프로필 하나) ──
+type Conn = { client: Client; closed: boolean };
+const holder = (g.__bmConn ??= {});
+let connecting: Promise<Conn> | null = null;
 
-const connKey = (s: Space) => `${s.profileId ?? "default"}|${s.incognito ? "incog" : "normal"}`;
+/** 대기열이 일하는 중인가 (상태 확인이 긴 작업 뒤에서 기다리지 않도록 호출부가 본다) */
+export const isBusy = (): boolean => Q.running > 0;
 
-function launchIncognito(): void {
-  // incognito 는 해당 프로필에 incognito 창이 미리 열려 있어야 한다. 없으면 한 번 열어 본다.
-  if (process.platform === "darwin") execFile("open", ["-na", `/Applications/${env.asideApp}.app`, "--args", "--incognito", "about:blank"], () => undefined);
-  else if (process.platform === "win32" && process.env.ASIDE_EXE) execFile(process.env.ASIDE_EXE, ["--incognito", "about:blank"], () => undefined);
-}
-
-async function openConn(space: Space): Promise<Conn> {
-  const key = connKey(space);
+async function openConn(): Promise<Conn> {
   const args = ["mcp"];
-  if (space.profileId) args.push("--profile", space.profileId);
-  if (space.incognito) args.push("--incognito");
-  const transport = new StdioClientTransport({ command: env.asideBin, args, stderr: "ignore" });
-  const client = new Client({ name: "skmd-bundle-maker", version: "3.0.0" });
-  const conn: Conn = { key, client, closed: false };
+  if (env.asideProfile) args.push("--profile", env.asideProfile);
+  const cmd = asideCommand(args);
+  const transport = new StdioClientTransport({ command: cmd.command, args: cmd.args, stderr: "ignore" });
+  const client = new Client({ name: "skmd-bundle-maker", version: "4.0.0" });
+  const conn: Conn = { client, closed: false };
   transport.onclose = () => {
     conn.closed = true;
-    if (conns.get(key) === conn) conns.delete(key);
+    if (holder.conn === conn) holder.conn = undefined;
   };
   await client.connect(transport);
-  conns.set(key, conn);
+  holder.conn = conn;
   return conn;
 }
 
-async function getConn(space: Space): Promise<Conn> {
-  const key = connKey(space);
-  const cur = conns.get(key);
+async function getConn(): Promise<Conn> {
+  const cur = holder.conn;
   if (cur && !cur.closed) return cur;
-  let p = connecting.get(key);
-  if (!p) {
-    p = openConn(space).finally(() => connecting.delete(key));
-    connecting.set(key, p);
-  }
-  return p;
+  connecting ??= openConn().finally(() => { connecting = null; });
+  return connecting;
 }
 
 const toolText = z.object({ content: z.array(z.object({ type: z.string(), text: z.string().optional() })), isError: z.boolean().optional() });
 
 /** MCP repl 도구를 호출해 출력 텍스트를 돌려준다. 연결이 끊겼으면 한 번 재연결한다. */
-async function callRepl(space: Space, code: string, title: string): Promise<{ text: string; isError: boolean }> {
+async function callRepl(code: string, title: string): Promise<{ text: string; isError: boolean }> {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const c = await getConn(space);
+      const c = await getConn();
       const raw = await c.client.callTool({ name: "repl", arguments: { title, code } }, undefined, { timeout: CALL_TIMEOUT });
       const r = toolText.parse(raw);
       return { text: r.content.map((x) => x.text ?? "").join("\n"), isError: r.isError === true };
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      const cur = conns.get(connKey(space));
-      if (cur) { conns.delete(cur.key); void cur.client.close().catch(() => undefined); }
+      const cur = holder.conn;
+      if (cur) { holder.conn = undefined; void cur.client.close().catch(() => undefined); }
       if (attempt === 0 && /closed|EPIPE|not connected|ECONN|spawn/i.test(msg)) continue;
       throw e;
     }
@@ -119,7 +105,6 @@ function prelude(): string {
 }
 
 export type RunOptions<A, R, H> = {
-  space: Space;
   /** 처음 열 주소 (대부분 about:blank, 작업 함수가 직접 이동) */
   url: string;
   job: PageJob<A, NoInfer<R>, H>;
@@ -158,17 +143,15 @@ export async function runInTab<A, R, H = object>(o: RunOptions<A, R, H>): Promis
 })();`;
     let res: { text: string; isError: boolean };
     try {
-      res = await callRepl(o.space, code, o.title ?? "SKMD");
+      res = await callRepl(code, o.title ?? "SKMD");
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      if (/incognito window/i.test(msg)) { launchIncognito(); return { error: "ASIDE_DOWN", detail: "incognito 창이 없어 새로 열었습니다. 다시 시도해 주세요." }; }
       await appendLog(`ASIDE_FAILED ${msg.replace(/\s+/g, " ").slice(0, 200)}`);
       return { error: "ASIDE_FAILED", detail: msg.slice(0, 120) };
     }
     const text = res.text;
     const m = [...text.matchAll(MARK)].pop();
     if (!m || m[1] === undefined) {
-      if (/incognito window/i.test(text)) { launchIncognito(); return { error: "ASIDE_DOWN", detail: "incognito 창이 없어 새로 열었습니다. 다시 시도해 주세요." }; }
       const tail = text.trim().slice(-200);
       await appendLog(`ASIDE_FAILED no-marker ${tail.replace(/\s+/g, " ")}`);
       return { error: "ASIDE_FAILED", detail: tail.slice(-120) };
@@ -177,7 +160,7 @@ export async function runInTab<A, R, H = object>(o: RunOptions<A, R, H>): Promis
     try { raw = JSON.parse(decodeURIComponent(m[1])); } catch { return { error: "ASIDE_FAILED" }; }
     const f = failSchema.safeParse(raw);
     if (f.success && raw && typeof raw === "object" && "error" in raw) {
-      const code = normalizeCode(f.data.error);
+      const code = isErrorCode(f.data.error) ? f.data.error : "ASIDE_ERROR";
       return { error: code, detail: f.data.detail };
     }
     const v = o.schema.safeParse(raw);
@@ -190,18 +173,23 @@ export async function runInTab<A, R, H = object>(o: RunOptions<A, R, H>): Promis
   return o.direct ? exec() : enqueue(exec);
 }
 
-/** 옛 코드(LOGIN_REQUIRED 등)를 새 코드로 */
-function normalizeCode(c: string): ErrorCode {
-  if (c === "LOGIN_REQUIRED") return "CMS_LOGIN_REQUIRED";
-  return isErrorCode(c) ? c : "ASIDE_ERROR";
-}
-
 async function appendLog(line: string): Promise<void> {
   try {
     const fs = await import("node:fs/promises");
     await fs.mkdir(env.logDir, { recursive: true });
     await fs.appendFile(env.logDir + "/aside.log", `${new Date().toISOString()} ${line}\n`);
   } catch { /* 로그 실패는 무시 */ }
+}
+
+/** 사용자가 직접 로그인할 수 있게 탭을 열고 그대로 둔다(닫지 않음). 대기열을 거치지 않는다. */
+export async function openVisibleTab(url: string): Promise<boolean> {
+  const code = `await (async () => { const t = await openTab(${JSON.stringify(url)}); try { await t.bringToFront(); } catch {} console.log('@@RESULT@@ok@@END@@'); })();`;
+  try {
+    const r = await callRepl(code, "로그인 화면 열기");
+    return /@@RESULT@@ok@@END@@/.test(r.text);
+  } catch {
+    return false;
+  }
 }
 
 export function isFail(v: unknown): v is Fail {

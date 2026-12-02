@@ -1,10 +1,9 @@
-// 오류 코드와 사용자용 문구 (기존 docs/index.html 의 ERR 표 + 새 로그인 코드)
+// 오류 코드와 사용자용 문구
 const ERROR_CODES = [
   "TIMEOUT", "BROWSER", "ASIDE_FAILED", "ASIDE_ERROR", "QUEUE_FULL", "NOT_FOUND", "CMS_ERROR", "BUSY",
   "CMPS_NONE", "CMPS_QTY", "THUMB", "SK_DUP", "SK_FILL", "SK_SOURCE", "SK_UNCONFIRMED", "SK_NONE", "SK_MANY", "SK_TIMEOUT",
-  "CMS_LOGIN_REQUIRED", "SK_LOGIN_REQUIRED", "LOGIN_FAILED", "LOGIN_MANUAL", "ASIDE_DOWN", "ASIDE_LOGIN_REQUIRED",
-  // 이 이식에서 더한 코드 (스타일코리안 API 카탈로그 미완성·잘못된 요청)
-  "SK_CATALOG_MISSING", "BAD_REQUEST", "FORBIDDEN",
+  "CMS_LOGIN_REQUIRED", "SK_LOGIN_REQUIRED", "ASIDE_DOWN", "ASIDE_LOGIN_REQUIRED",
+  "REGISTER_BLOCKED", "BAD_REQUEST", "FORBIDDEN",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -28,13 +27,11 @@ export const ERR: Record<ErrorCode, string> = {
   SK_NONE: "스타일코리안에서 일치하는 상품코드를 찾지 못했습니다.",
   SK_MANY: "일치하는 상품이 여러 개라 중단했습니다.",
   SK_TIMEOUT: "스타일코리안 화면 응답이 없습니다.",
-  CMS_LOGIN_REQUIRED: "CMS 로그인이 필요합니다. 화면의 시작 전 체크리스트에서 본인 계정으로 로그인해 주세요.",
-  SK_LOGIN_REQUIRED: "스타일코리안 어드민 로그인이 필요합니다. 화면의 시작 전 체크리스트에서 본인 계정으로 로그인해 주세요.",
-  LOGIN_FAILED: "로그인을 확인하지 못했습니다. 다시 시도해 주세요.",
-  LOGIN_MANUAL: "브라우저 창에서 직접 로그인해 주세요.",
-  ASIDE_DOWN: "서버 PC의 Aside가 꺼져 있습니다. 서버 PC 운영자에게 알려 주세요.",
-  ASIDE_LOGIN_REQUIRED: "서버 PC Aside 로그인이 필요합니다. 서버 PC 운영자에게 알려 주세요.",
-  SK_CATALOG_MISSING: "스타일코리안 어드민 API 카탈로그가 아직 없어 이 기능을 쓸 수 없습니다. 스타일코리안에 다시 로그인한 뒤 서버 관리자가 카탈로그 발견(scripts/discover-sk.ts)을 마쳐야 합니다.",
+  CMS_LOGIN_REQUIRED: "CMS 로그인이 필요합니다. 상단바의 CMS 칩을 눌러 서버 PC의 Aside 창에서 로그인해 주세요.",
+  SK_LOGIN_REQUIRED: "스타일코리안 어드민 로그인이 필요합니다. 상단바의 스타일코리안 칩을 눌러 서버 PC의 Aside 창에서 로그인해 주세요.",
+  ASIDE_DOWN: "서버 PC의 Aside가 꺼져 있거나 브라우저가 연결되지 않았습니다. Aside 앱을 켜 주세요.",
+  ASIDE_LOGIN_REQUIRED: "서버 PC의 Aside 계정 로그인이 필요합니다. Aside 앱에서 로그인해 주세요.",
+  REGISTER_BLOCKED: "지금은 등록할 수 없습니다.",
   BAD_REQUEST: "요청이 올바르지 않습니다.",
   FORBIDDEN: "허용되지 않은 요청입니다.",
 };
@@ -52,13 +49,13 @@ export function errorMessage(code: string | undefined, detail?: string): string 
 /** HTTP 상태: 로그인 계열 401, NOT_FOUND 404, QUEUE_FULL 429, 그 밖 502 */
 export function httpStatusFor(code: ErrorCode): number {
   switch (code) {
-    case "CMS_LOGIN_REQUIRED": case "SK_LOGIN_REQUIRED": case "LOGIN_MANUAL": case "LOGIN_FAILED": return 401;
+    case "CMS_LOGIN_REQUIRED": case "SK_LOGIN_REQUIRED": return 401;
+    case "REGISTER_BLOCKED": return 409;
     case "ASIDE_DOWN": case "ASIDE_LOGIN_REQUIRED": return 503;
     case "NOT_FOUND": return 404;
     case "QUEUE_FULL": return 429;
     case "BAD_REQUEST": return 400;
     case "FORBIDDEN": return 403;
-    case "SK_CATALOG_MISSING": return 501;
     default: return 502;
   }
 }

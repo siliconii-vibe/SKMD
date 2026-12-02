@@ -11,8 +11,8 @@ export async function GET(req: Request) {
   if (badCode(cd)) return jsonResponse({ error: "NOT_FOUND" });
   let out: Buffer | null = null;
   let margin = 0;
-  const r = await runGuarded(req, { needs: ["cms", "sk"] }, async (ctx) => {
-    const t = await thumb(ctx, cd);
+  const r = await runGuarded(req, { needs: ["cms", "sk"] }, async () => {
+    const t = await thumb(cd);
     if (isFail(t)) return t;
     out = t.webp;
     margin = t.margin;

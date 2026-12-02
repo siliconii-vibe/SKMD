@@ -1,10 +1,9 @@
 import "server-only";
 // 세트코드 전체조회: 스타일코리안 어드민(수기관리 Y, 판매중 Y/N 선택) ∩ CMS 세트상품.
-// 오래 걸려서 백그라운드 작업으로 돌리고 화면이 진행률을 폴링한다. 작업은 사용자(세션)별로 하나씩.
+// 오래 걸려서 백그라운드 작업으로 돌리고 화면이 진행률을 폴링한다. 작업은 하나씩.
 import { isFail, type Fail } from "./aside";
 import * as C from "./cms";
 import * as K from "./sk";
-import type { Ctx } from "./guard";
 import { isErrorCode, type ErrorCode } from "@/shared/errors";
 import type { SetJobRow, SetJobState } from "@/shared/types";
 
@@ -14,28 +13,30 @@ type Job = {
 };
 const jobs = ((globalThis as unknown as { __bmJobs?: Map<string, Job> }).__bmJobs ??= new Map<string, Job>());
 
+const KEY = "operator";
+
 class JobFail extends Error {
   constructor(public readonly code: ErrorCode) { super(code); }
 }
 const must = <T,>(r: T | Fail): T => { if (isFail(r)) throw new JobFail(isErrorCode(r.error) ? r.error : "BROWSER"); return r; };
 
-async function runSetJob(ctx: Ctx, onSale: string, brand: string | null): Promise<void> {
+async function runSetJob(onSale: string, brand: string | null): Promise<void> {
   const j: Job = { state: "running", phase: "CMS 세트상품 목록 확인", done: 0, total: 0, onSale, brand, rows: null, error: null };
-  jobs.set(ctx.key, j);
+  jobs.set(KEY, j);
   try {
     if (brand) { // 브랜드별: 스타일코리안 브랜드 검색(수기관리 Y) → CMS에서 세트상품인지 확인 (CMS 전체를 훑지 않아 빠르다)
       j.phase = "스타일코리안 브랜드 상품 읽기";
-      const sk = must(await K.listManual(ctx, onSale, (d, t) => { j.done = d; j.total = t; }, brand, "brand"));
+      const sk = must(await K.listManual(onSale, (d, t) => { j.done = d; j.total = t; }, brand, "brand"));
       const want = brand.toLowerCase();
       const mine = sk.rows.filter((r) => { const m = /^\[([^\]]+)\]/.exec(r.name); return !m || (m[1] ?? "").trim().toLowerCase() === want; }); // 이름 앞 [브랜드]가 다른 브랜드면 제외
       j.phase = "CMS 세트상품 여부 확인"; j.done = 0; j.total = 0;
-      const fl = must(await C.setFlags(ctx, mine.map((r) => r.sku)));
+      const fl = must(await C.setFlags(mine.map((r) => r.sku)));
       const set = new Set(fl.set);
       j.rows = mine.filter((r) => set.has(r.sku.toLowerCase())); j.skCount = mine.length; j.cmsCount = fl.set.length; j.cmsCapped = false;
     } else {
-      const cs = must(await C.setCodeSet(ctx));
+      const cs = must(await C.setCodeSet());
       j.phase = "스타일코리안 수기관리 상품 읽기";
-      const sk = must(await K.listManual(ctx, onSale, (d, t) => { j.done = d; j.total = t; }, null, null));
+      const sk = must(await K.listManual(onSale, (d, t) => { j.done = d; j.total = t; }, null, null));
       j.rows = sk.rows.filter((r) => cs.set.has(r.sku.toLowerCase())); j.skCount = sk.rows.length; j.cmsCount = cs.set.size; j.cmsCapped = !!cs.capped;
     }
     j.state = "done";
@@ -45,15 +46,15 @@ async function runSetJob(ctx: Ctx, onSale: string, brand: string | null): Promis
   }
 }
 
-export function startSetJob(ctx: Ctx, onSale: string, brand: string | null): { started: true } | Fail {
-  const cur = jobs.get(ctx.key);
+export function startSetJob(onSale: string, brand: string | null): { started: true } | Fail {
+  const cur = jobs.get(KEY);
   if (cur && cur.state === "running") return { error: "BUSY" };
-  void runSetJob(ctx, onSale, brand);
+  void runSetJob(onSale, brand);
   return { started: true };
 }
 
-export function getSetJob(key: string): SetJobState {
-  const j = jobs.get(key);
+export function getSetJob(): SetJobState {
+  const j = jobs.get(KEY);
   if (!j) return { state: "none" };
   const base = { phase: j.phase, done: j.done, total: j.total, onSale: j.onSale, brand: j.brand };
   if (j.state === "running") return { state: "running", ...base, ...(j.skCount !== undefined ? { skCount: j.skCount } : {}) };
@@ -63,15 +64,15 @@ export function getSetJob(key: string): SetJobState {
 
 // 스타일코리안 브랜드 목록(30분 보관)
 const brandCache = ((globalThis as unknown as { __bmBrands?: Map<string, { at: number; rows: string[] }> }).__bmBrands ??= new Map());
-export async function searchBrands(ctx: Ctx, q: string): Promise<{ rows: { nm: string }[] } | Fail> {
+export async function searchBrands(q: string): Promise<{ rows: { nm: string }[] } | Fail> {
   const query = q.trim().toLowerCase();
   if (!query) return { rows: [] };
-  let c = brandCache.get(ctx.key);
+  let c = brandCache.get(KEY);
   if (!c || Date.now() - c.at > 30 * 60 * 1000) {
-    const b = await K.brands(ctx);
+    const b = await K.brands();
     if (isFail(b)) return b;
     c = { at: Date.now(), rows: b.rows };
-    brandCache.set(ctx.key, c);
+    brandCache.set(KEY, c);
   }
   return { rows: c.rows.filter((n) => n.toLowerCase().includes(query)).slice(0, 30).map((nm) => ({ nm })) };
 }

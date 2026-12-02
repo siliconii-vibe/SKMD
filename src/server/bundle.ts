@@ -1,22 +1,23 @@
 import "server-only";
-// 번들 시험 입력·등록·썸네일·마진 (기존 server.js 의 bundle/thumb/margin 이식 — 비즈니스 규칙은 그대로)
+// 번들 시험 입력·등록·썸네일·마진
 // 실제 등록(submit)은 호출자가 사람의 확인을 받은 뒤에만 true 로 부른다. 기본은 시험 입력(저장 안 함).
 import { isFail, type Fail } from "./aside";
 import * as C from "./cms";
 import * as K from "./sk";
 import * as T from "./thumb";
-import type { Ctx } from "./guard";
 import { build, num, stock as stockCalc } from "@/shared/rules/bundle";
 import { formatName, hasVolume, supplementName } from "@/shared/rules/format";
 import { sumCost } from "@/shared/rules/margin";
 import type { BundlePart, BundleResponse, MarginResponse } from "@/shared/types";
 
-export async function bundle(ctx: Ctx, cd: string, submit: boolean, onPhase: (p: string) => void = () => undefined): Promise<BundleResponse | Fail> {
+export type BundleOutcome = { res: BundleResponse; webp: Buffer };
+
+export async function bundle(cd: string, submit: boolean, onPhase: (p: string) => void = () => undefined): Promise<BundleOutcome | Fail> {
   onPhase("구성 확인 (CMS 상품구성)");
-  const c = await C.cmps(ctx, cd);
+  const c = await C.cmps(cd);
   if (isFail(c)) return c;
   if (!c.rows.length) return { error: "CMPS_NONE" };
-  const dup = await K.find(ctx, cd);
+  const dup = await K.find(cd);
   if (isFail(dup)) return dup;
   if (dup.rows.length && submit) return { error: "SK_DUP" };
   const parts: BundlePart[] = [];
@@ -25,7 +26,7 @@ export async function bundle(ctx: Ctx, cd: string, submit: boolean, onPhase: (p:
     const code = String(r.prod_cd).trim();
     const qty = Number(r.qty);
     if (!(Number.isInteger(qty) && qty > 0)) return { error: "CMPS_QTY", detail: code };
-    const sk = await K.read(ctx, code);
+    const sk = await K.read(code);
     if (isFail(sk)) return { ...sk, detail: code };
     parts.push({ code, qty, weight: r.weight, sk });
   }
@@ -33,7 +34,7 @@ export async function bundle(ctx: Ctx, cd: string, submit: boolean, onPhase: (p:
   if (d.linkError) return { error: "SK_SOURCE", detail: "구성상품 ID를 읽지 못했습니다: " + d.linkError };
   onPhase("재고 산정 (CMS 가용재고·판매량)");
   // 재고: CMS SK-WH 가용재고와 최근 14일 판매량으로 보수적으로 산정 (스타일코리안 화면의 재고값은 쓰지 않는다)
-  const ss = await C.stockSales(ctx, parts.map((p) => p.code));
+  const ss = await C.stockSales(parts.map((p) => p.code));
   if (isFail(ss)) return ss;
   const st = stockCalc(parts, ss.data);
   d.stock = st.qty; d.sellable = st.cap; d.fields.it_stock_qty = st.qty; d.warn.push(...st.warn);
@@ -41,11 +42,11 @@ export async function bundle(ctx: Ctx, cd: string, submit: boolean, onPhase: (p:
   onPhase("썸네일 만들기");
   let thumb: T.ThumbResult;
   try {
-    thumb = await T.compose(ctx, parts.map((p) => ({ url: p.sk.thumb, qty: p.qty })));
+    thumb = await T.compose(parts.map((p) => ({ url: p.sk.thumb, qty: p.qty })));
     if (thumb.margin < 18) d.warn.push("썸네일 여백이 20px보다 좁습니다(" + thumb.margin + "px).");
     if (thumb.cards) d.warn.push("배경이 있는 연출 사진은 누끼 없이 카드로 배치했습니다.");
   } catch (e) { return { error: "THUMB", detail: (e instanceof Error ? e.message : String(e)).slice(0, 80) }; }
-  const nm = await C.name(ctx, cd); // 상품명은 CMS에 등록된 이름 그대로
+  const nm = await C.name(cd); // 상품명은 CMS에 등록된 이름 그대로
   if (isFail(nm)) return nm;
   // 제1규칙: CMS 이름 우선 → 제2규칙: 용량·입수량이 없으면 구성품 정보로 보완 → 표기 규칙(ea→EA, Title Case)
   const sup = supplementName(nm.name, parts);
@@ -58,20 +59,21 @@ export async function bundle(ctx: Ctx, cd: string, submit: boolean, onPhase: (p:
   const info: BundleResponse = {
     sku: cd, brand: d.brand, name: fname, weight: d.fields.s2_weight, measure: d.fields.s2_prod_measure, price: d.fields.it_price, cust: d.fields.it_cust_price,
     stock: d.stock, stockBy: st.by, sellable: d.sellable, category: d.category, warn: d.warn,
+    desc: d.desc, parts: parts.map((p) => ({ code: p.code, qty: p.qty, weight: p.weight == null ? "" : String(p.weight) })),
   };
   onPhase(submit ? "스타일코리안 등록" : "스타일코리안 등록 화면에 입력");
-  const r = await K.create(ctx, d, thumb.webp, submit);
+  const r = await K.create(d, thumb.webp, submit);
   if (isFail(r)) return r;
-  if (!submit) return { ...info, ...r };
-  const chk = await K.find(ctx, cd); // 등록 여부는 목록 재검색으로만 판단
+  if (!submit) return { res: { ...info, ...r }, webp: thumb.webp };
+  const chk = await K.find(cd); // 등록 여부는 목록 재검색으로만 판단
   const row0 = isFail(chk) ? undefined : chk.rows[0];
   if (isFail(chk) || chk.rows.length !== 1 || !row0) return { error: "SK_UNCONFIRMED" };
-  return { ...info, ...r, ...(row0.id ? { id: row0.id } : {}) };
+  return { res: { ...info, ...r, ...(row0.id ? { id: row0.id } : {}) }, webp: thumb.webp };
 }
 
 /** 번들 썸네일만 만들어 본다 (스타일코리안 등록 화면은 열지 않는다) */
-export async function thumb(ctx: Ctx, cd: string): Promise<T.ThumbResult | Fail> {
-  const c = await C.cmps(ctx, cd);
+export async function thumb(cd: string): Promise<T.ThumbResult | Fail> {
+  const c = await C.cmps(cd);
   if (isFail(c)) return c;
   if (!c.rows.length) return { error: "CMPS_NONE" };
   const items: { url: string; qty: number }[] = [];
@@ -79,24 +81,24 @@ export async function thumb(ctx: Ctx, cd: string): Promise<T.ThumbResult | Fail>
     const code = String(r.prod_cd).trim();
     const qty = Number(r.qty);
     if (!(Number.isInteger(qty) && qty > 0)) return { error: "CMPS_QTY", detail: code };
-    const sk = await K.read(ctx, code);
+    const sk = await K.read(code);
     if (isFail(sk)) return { ...sk, detail: code };
     items.push({ url: sk.thumb, qty });
   }
-  try { return await T.compose(ctx, items); } catch (e) { return { error: "THUMB", detail: (e instanceof Error ? e.message : String(e)).slice(0, 80) }; }
+  try { return await T.compose(items); } catch (e) { return { error: "THUMB", detail: (e instanceof Error ? e.message : String(e)).slice(0, 80) }; }
 }
 
 /** 번들 마진 계산 1건: 스타일코리안 가격·수기재고 + CMS 구성품 공급가·가용재고 (읽기 전용). 여러 건은 화면이 하나씩 순서대로 요청한다. */
-export async function margin(ctx: Ctx, cd: string): Promise<MarginResponse | Fail> {
-  const c = await C.cmps(ctx, cd);
+export async function margin(cd: string): Promise<MarginResponse | Fail> {
+  const c = await C.cmps(cd);
   if (isFail(c)) return c;
   if (!c.rows.length) return { error: "CMPS_NONE" };
-  const sk = await K.read(ctx, cd); // 스타일코리안에 올라간 번들 (이름·판매가·시중가·수기재고)
+  const sk = await K.read(cd); // 스타일코리안에 올라간 번들 (이름·판매가·시중가·수기재고)
   if (isFail(sk)) return { ...sk, detail: cd };
   const codes = c.rows.map((r) => String(r.prod_cd).trim());
-  const info = await C.compInfo(ctx, codes);
+  const info = await C.compInfo(codes);
   if (isFail(info)) return info;
-  const sr = await C.salesRecent(ctx, codes); // 최근 14일 온라인 판매수량 (적정재고 계산용)
+  const sr = await C.salesRecent(codes); // 최근 14일 온라인 판매수량 (적정재고 계산용)
   if (isFail(sr)) return sr;
   const comps = c.rows.map((r) => {
     const code = String(r.prod_cd).trim();

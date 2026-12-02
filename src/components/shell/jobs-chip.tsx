@@ -38,13 +38,13 @@ export function JobsChip({ compact }: { compact?: boolean }) {
               <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-text">
                 <span className="min-w-0 truncate">{j.cd}</span>
                 <Badge tone={TONE[j.state]}>{WORD[j.state]}</Badge>
-                <span className="text-xs font-medium text-muted">{j.submit ? "등록" : "시험 입력"}</span>
+                <span className="text-xs font-medium text-muted">{j.submit ? "등록" : "미리보기"}</span>
                 {j.state !== "running" && <Button size="icon-sm" variant="ghost" className="ml-auto" aria-label="목록에서 지우기" onClick={() => dismiss(j.id)}><X size={14} aria-hidden /></Button>}
               </div>
               <div className="text-xs text-text-2">{j.state === "error" ? j.error?.message : j.state === "done" ? j.summary : j.phase}</div>
               <div className="text-xs text-muted tabular-nums">{new Date(j.startedAt).toLocaleTimeString("ko-KR", { hour12: false })} 시작 · {j.state === "running" ? (now ? `경과 ${mins(j.startedAt, now)}` : "") : `소요 ${mins(j.startedAt, j.endedAt ?? j.startedAt)}`}</div>
               <div className="flex flex-wrap gap-2 pt-1">
-                {j.state === "done" && !j.submit && <Button size="sm" variant="primary" onClick={() => confirmSubmit(j)}>등록 확인</Button>}
+                {j.state === "done" && !j.submit && <Button size="sm" variant="primary" onClick={() => confirmSubmit(j)}>미리보기 보기</Button>}
                 {j.state === "done" && j.submit && <Button size="sm" variant="secondary" asChild><Link href={`/detail/${encodeURIComponent(j.cd)}`}>상품 보기</Link></Button>}
               </div>
             </div>
