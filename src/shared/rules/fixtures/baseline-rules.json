@@ -1,0 +1,437 @@
+{
+ "build1": {
+  "in": [
+   {
+    "code": "A",
+    "qty": 2,
+    "weight": 1,
+    "sk": {
+     "brandIdx": "A",
+     "ca_id3": "C",
+     "s2_weight": "80",
+     "s2_prod_measure": "10",
+     "it_id": "1001",
+     "it_name": "[A] Item 1 50ml",
+     "hs_code": "1",
+     "hts_code": "1",
+     "specifications": "s",
+     "how_to_use": "",
+     "key_ingredients": "",
+     "ingredients": "",
+     "it_price": "100",
+     "it_cust_price": "110",
+     "desc": "<p>d</p>"
+    }
+   },
+   {
+    "code": "B",
+    "qty": 1,
+    "weight": 83,
+    "sk": {
+     "brandIdx": "A",
+     "ca_id3": "C",
+     "s2_weight": "",
+     "s2_prod_measure": "10",
+     "it_id": "1002",
+     "it_name": "[A] Item 2 50ml",
+     "hs_code": "1",
+     "hts_code": "1",
+     "specifications": "s",
+     "how_to_use": "",
+     "key_ingredients": "",
+     "ingredients": "",
+     "it_price": "50",
+     "it_cust_price": "60",
+     "desc": "<p>d</p>",
+     "n": 2
+    }
+   }
+  ],
+  "out": {
+   "warn": [],
+   "brand": "A",
+   "stock": "",
+   "sellable": "",
+   "category": "C",
+   "links": [
+    "https://www.stylekorean.com/product/1001",
+    "https://www.stylekorean.com/product/1002"
+   ],
+   "desc": "<p><strong>This Bundle Includes:</strong></p><p>[A] Item 1 50ml (x2) → <a href=\"https://www.stylekorean.com/product/1001\">Learn More</a></p><p>[A] Item 2 50ml → <a href=\"https://www.stylekorean.com/product/1002\">Learn More</a></p><p>d</p><p>d</p>",
+   "fields": {
+    "s2_product_code": "T",
+    "s2_weight": 243,
+    "s2_prod_measure": 30,
+    "hs_code": "1",
+    "hts_code": "1",
+    "specifications": "**Item 1 50ml**\ns\n\n**Item 2 50ml**\ns",
+    "how_to_use": "",
+    "key_ingredients": "",
+    "ingredients": "",
+    "it_price": 280,
+    "it_cust_price": 280,
+    "it_stock_qty": ""
+   }
+  }
+ },
+ "build2": {
+  "in": [
+   {
+    "code": "A",
+    "qty": 1,
+    "sk": {
+     "brandIdx": "A",
+     "ca_id3": "C",
+     "s2_weight": "80",
+     "s2_prod_measure": "10",
+     "it_id": "1001",
+     "it_name": "[A] Item 1 50ml",
+     "hs_code": "1",
+     "hts_code": "1",
+     "specifications": "s",
+     "how_to_use": "",
+     "key_ingredients": "",
+     "ingredients": "",
+     "it_price": "100",
+     "it_cust_price": "110",
+     "desc": "<p>d</p>"
+    }
+   },
+   {
+    "code": "B",
+    "qty": 1,
+    "sk": {
+     "brandIdx": "B",
+     "ca_id3": "D",
+     "s2_weight": "80",
+     "s2_prod_measure": "",
+     "it_id": "1003",
+     "it_name": "[B] Item 1 50ml",
+     "hs_code": "2",
+     "hts_code": "1",
+     "specifications": "s",
+     "how_to_use": "",
+     "key_ingredients": "",
+     "ingredients": "",
+     "it_price": "100",
+     "it_cust_price": "110",
+     "desc": "<p>d</p>"
+    }
+   }
+  ],
+  "out": {
+   "warn": [
+    "부피중량이 없는 구성상품이 있어 부피중량을 비웠습니다.",
+    "HS Code가 달라 첫 상품 값을 썼습니다."
+   ],
+   "brand": "STYLEKOREAN",
+   "stock": "",
+   "sellable": "",
+   "category": "Skincare › Moisturizer › Special Gift Sets",
+   "links": [
+    "https://www.stylekorean.com/product/1001",
+    "https://www.stylekorean.com/product/1003"
+   ],
+   "desc": "<p><strong>This Bundle Includes:</strong></p><p>[A] Item 1 50ml → <a href=\"https://www.stylekorean.com/product/1001\">Learn More</a></p><p>[B] Item 1 50ml → <a href=\"https://www.stylekorean.com/product/1003\">Learn More</a></p><p>d</p><p>d</p>",
+   "fields": {
+    "s2_product_code": "T",
+    "s2_weight": 160,
+    "s2_prod_measure": "",
+    "hs_code": "1",
+    "hts_code": "1",
+    "specifications": "**Item 1 50ml**\ns\n\n**Item 1 50ml**\ns",
+    "how_to_use": "",
+    "key_ingredients": "",
+    "ingredients": "",
+    "it_price": 220,
+    "it_cust_price": 220,
+    "it_stock_qty": ""
+   }
+  }
+ },
+ "stock1": {
+  "in": {
+   "parts": [
+    {
+     "code": "A",
+     "qty": 2
+    },
+    {
+     "code": "B",
+     "qty": 1
+    }
+   ],
+   "info": {
+    "A": {
+     "avail": 100,
+     "salesRecent": 10
+    },
+    "B": {
+     "avail": 40,
+     "salesRecent": 0
+    }
+   }
+  },
+  "out": {
+   "qty": 32,
+   "cap": 40,
+   "by": "B",
+   "rows": [
+    {
+     "code": "A",
+     "qty": 2,
+     "avail": 100,
+     "sales": 10,
+     "reserve": 10,
+     "net": 90,
+     "rawSets": 50,
+     "netSets": 45
+    },
+    {
+     "code": "B",
+     "qty": 1,
+     "avail": 40,
+     "sales": 0,
+     "reserve": 0,
+     "net": 40,
+     "rawSets": 40,
+     "netSets": 40
+    }
+   ],
+   "warn": []
+  }
+ },
+ "stock0": {
+  "in": {
+   "parts": [
+    {
+     "code": "A",
+     "qty": 2
+    },
+    {
+     "code": "B",
+     "qty": 1
+    }
+   ],
+   "info": {
+    "A": {
+     "avail": 3,
+     "salesRecent": 5
+    },
+    "B": {
+     "avail": 40,
+     "salesRecent": 0
+    }
+   }
+  },
+  "out": {
+   "qty": 0,
+   "cap": 1,
+   "by": "A",
+   "rows": [
+    {
+     "code": "A",
+     "qty": 2,
+     "avail": 3,
+     "sales": 5,
+     "reserve": 5,
+     "net": 0,
+     "rawSets": 1,
+     "netSets": 0
+    },
+    {
+     "code": "B",
+     "qty": 1,
+     "avail": 40,
+     "sales": 0,
+     "reserve": 0,
+     "net": 40,
+     "rawSets": 40,
+     "netSets": 40
+    }
+   ],
+   "warn": [
+    "재고를 0으로 입력합니다. 기준 구성품 A: 가용재고 3, 최근 14일 판매 5."
+   ]
+  }
+ },
+ "format": [
+  {
+   "in": "[VT] cica mask 10ea",
+   "out": "[VT] Cica Mask 10EA"
+  },
+  {
+   "in": "[BRAND] PDRN Serum 50ml",
+   "out": "[BRAND] PDRN Serum 50ml"
+  },
+  {
+   "in": "hello world (10 colors)",
+   "out": "Hello World (10 colors)"
+  },
+  {
+   "in": "[A] 345 Relief cream 30G",
+   "out": "[A] 345 Relief Cream 30G"
+  },
+  {
+   "in": "SOME UPPER CASE 2ea",
+   "out": "SOME UPPER CASE 2EA"
+  },
+  {
+   "in": "the best of and for Toner",
+   "out": "The Best of and for Toner"
+  },
+  {
+   "in": "McDonald iPhone Cream 50ml",
+   "out": "McDonald iPhone Cream 50ml"
+  },
+  {
+   "in": "[X] Pad 12 pads",
+   "out": "[X] Pad 12 Pads"
+  }
+ ],
+ "supplement": [
+  {
+   "in": {
+    "name": "[A] Set",
+    "parts": [
+     {
+      "qty": 1,
+      "sk": {
+       "it_name": "Serum 50ml"
+      }
+     },
+     {
+      "qty": 1,
+      "sk": {
+       "it_name": "Serum 50ml"
+      }
+     }
+    ]
+   },
+   "out": {
+    "name": "[A] Set (50ml+50ml)",
+    "added": true
+   }
+  },
+  {
+   "in": {
+    "name": "[A] Set",
+    "parts": [
+     {
+      "qty": 1,
+      "sk": {
+       "it_name": "Toner 100ml"
+      }
+     },
+     {
+      "qty": 1,
+      "sk": {
+       "it_name": "Cream 30ml"
+      }
+     }
+    ]
+   },
+   "out": {
+    "name": "[A] Set (Toner 100ml + Cream 30ml)",
+    "added": true
+   }
+  },
+  {
+   "in": {
+    "name": "[A] Mask Set",
+    "parts": [
+     {
+      "qty": 3,
+      "sk": {
+       "it_name": "Sheet Mask 4ea"
+      }
+     }
+    ]
+   },
+   "out": {
+    "name": "[A] Mask Set (4EA+4EA+4EA)",
+    "added": true
+   }
+  },
+  {
+   "in": {
+    "name": "[A] Set 50ml",
+    "parts": [
+     {
+      "qty": 1,
+      "sk": {
+       "it_name": "Serum 50ml"
+      }
+     }
+    ]
+   },
+   "out": {
+    "name": "[A] Set 50ml",
+    "added": false
+   }
+  },
+  {
+   "in": {
+    "name": "[A] Set",
+    "parts": [
+     {
+      "qty": 1,
+      "sk": {
+       "it_name": "Mystery"
+      }
+     }
+    ]
+   },
+   "out": {
+    "name": "[A] Set",
+    "added": false,
+    "reason": "구성품에서 용량을 찾지 못했습니다"
+   }
+  },
+  {
+   "in": {
+    "name": "[A] Mix",
+    "parts": [
+     {
+      "qty": 1,
+      "sk": {
+       "it_name": "Toner 100ml"
+      }
+     },
+     {
+      "qty": 1,
+      "sk": {
+       "it_name": "Mask 4ea"
+      }
+     }
+    ]
+   },
+   "out": {
+    "name": "[A] Mix (Toner 100ml + Mask 4EA)",
+    "added": true
+   }
+  }
+ ],
+ "hasVolume": [
+  {
+   "in": "50ml",
+   "out": true
+  },
+  {
+   "in": "abc",
+   "out": false
+  },
+  {
+   "in": "10 EA",
+   "out": true
+  },
+  {
+   "in": "3 pads",
+   "out": true
+  },
+  {
+   "in": "set",
+   "out": false
+  }
+ ]
+}

@@ -1,0 +1,77 @@
+import { describe, expect, it } from "vitest";
+import fx from "./fixtures/baseline-rules.json";
+import { build, stock, num } from "./bundle";
+import { formatName, hasVolume, supplementName } from "./format";
+import { calcMargin, sumCost } from "./margin";
+import { detectMime, expandThumbItems } from "./thumb";
+import type { BundlePart, StockInfo } from "../types";
+
+// fixtures/baseline-rules.json = 이식 전(legacy/bundle.js) 코드가 낸 값. 입력·기대값을 그대로 쓴다.
+describe("번들 값 계산 (기준 결과와 같다)", () => {
+  for (const key of ["build1", "build2"] as const) {
+    it(key, () => {
+      const f = fx[key];
+      const out = build("T", f.in as unknown as BundlePart[]);
+      const exp = f.out;
+      expect(out.brand).toBe(exp.brand);
+      expect(out.category).toBe(exp.category);
+      expect(out.warn).toEqual(exp.warn);
+      expect(out.desc).toBe(exp.desc);
+      expect(out.links).toEqual(exp.links);
+      expect(out.fields).toEqual(exp.fields);
+    });
+  }
+  it("구성품 ID가 숫자가 아니면 linkError", () => {
+    const parts = fx.build1.in as unknown as BundlePart[];
+    const bad = parts.map((p, i) => (i === 0 ? { ...p, sk: { ...p.sk, it_id: "abc" } } : p));
+    expect(build("T", bad).linkError).toBe(parts[0]?.sk.it_name);
+  });
+});
+
+describe("재고 산정 (80% · 최근 14일 판매 차감)", () => {
+  for (const key of ["stock1", "stock0"] as const) {
+    it(key, () => {
+      const f = fx[key];
+      const out = stock(f.in.parts, f.in.info as unknown as StockInfo);
+      expect(out).toEqual(f.out);
+    });
+  }
+  it("빈 구성은 0", () => expect(stock([], {}).qty).toBe(0));
+});
+
+describe("상품명 표기 규칙", () => {
+  for (const c of fx.format) it(c.in, () => expect(formatName(c.in)).toBe(c.out));
+  for (const c of fx.hasVolume) it("hasVolume " + c.in, () => expect(hasVolume(c.in)).toBe(c.out));
+  for (const c of fx.supplement) {
+    it("supplement " + c.in.name, () => {
+      const out = supplementName(c.in.name, c.in.parts as unknown as BundlePart[]);
+      expect(out.name).toBe(c.out.name);
+      expect(out.added).toBe(c.out.added);
+      expect(out.reason).toBe((c.out as { reason?: string }).reason);
+    });
+  }
+});
+
+describe("숫자·마진·썸네일 보조 규칙", () => {
+  it("num", () => { expect(num("1,234")).toBe(1234); expect(num("")).toBeNull(); expect(num("x")).toBeNull(); expect(num(null)).toBeNull(); });
+  it("마진: 쿠폰·타임딜·할인율", () => {
+    const r = calcMargin({ price: 10000, msrp: 12500, cost: 6000, timeDeal: false, sitePct: 25, brandPct: 0 });
+    expect(r.coupon).toBe(7500); expect(r.margin).toBeCloseTo(0.2); expect(r.disc).toBeCloseTo(0.2);
+    expect(calcMargin({ price: 10000, msrp: 12500, cost: 6000, timeDeal: true, sitePct: 25, brandPct: 10 }).coupon).toBe(10000);
+    expect(calcMargin({ price: null, msrp: null, cost: null, timeDeal: false, sitePct: 0, brandPct: 0 })).toEqual({ coupon: null, margin: null, disc: null });
+    expect(calcMargin({ price: 10000, msrp: 10000, cost: 1, timeDeal: false, sitePct: 25, brandPct: 10 }).coupon).toBeCloseTo(6750);
+  });
+  it("sumCost", () => expect(sumCost([{ ucost: 1000.555, qty: 2 }, { ucost: 3, qty: 1 }])).toBe(2004.11));
+  it("expandThumbItems", () => {
+    expect(expandThumbItems([{ url: "a", qty: 2 }, { url: "b", qty: 1 }]).length).toBe(3);
+    expect(expandThumbItems([{ url: "a", qty: 9 }, { url: "b", qty: 9 }]).length).toBe(2);
+    expect(() => expandThumbItems([{ url: "", qty: 1 }])).toThrow();
+    expect(() => expandThumbItems([])).toThrow();
+  });
+  it("detectMime", () => {
+    expect(detectMime(Buffer.from("<html>aaaaaaaa"))).toBeNull();
+    expect(detectMime(Buffer.from([0xff, 0xd8, 0xff, 0xe0]))).toBe("image/jpeg");
+    expect(detectMime(Buffer.from([0x89, 0x50, 0x4e, 0x47]))).toBe("image/png");
+    expect(detectMime(Buffer.from("RIFF1234WEBPxxxx"))).toBe("image/webp");
+  });
+});

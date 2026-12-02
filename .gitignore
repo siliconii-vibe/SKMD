@@ -1,12 +1,16 @@
-# 비밀번호·접속 코드가 들어 있는 설정 (이 PC에만)
-config.json
+# 비밀값·로컬 설정 (이 PC에만)
 .env*
 !.env.example
-# 로그·실패 화면
+config.json
+# 로그·실패 화면·기준 결과·세션 기록
 logs/
-# 의존성·브라우저 프로필 (Playwright 되돌리기용, 이 PC에만)
+baseline/
+.data/
+# 의존성·빌드
 node_modules/
-profile/
+.next/
+*.tsbuildinfo
+next-env.d.ts
 # 시험 이미지·백업
 *.webp
 *.png

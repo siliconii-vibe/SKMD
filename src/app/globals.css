@@ -1,0 +1,183 @@
+@import "tailwindcss";
+@import "../styles/tokens.css";
+
+/*
+ * Tailwind 테마 = 디자인 토큰의 의미 변수 매핑 (DESIGN_TOKENS.md).
+ * 기본 팔레트·기본 글자 크기·기본 라운드는 비우고(initial), 토큰 변수만 유틸리티로 노출한다.
+ * 값은 tokens.css 한 곳에만 있다. 여기서는 이름만 잇는다.
+ */
+@theme inline {
+  --color-*: initial;
+  --color-bg: var(--color-bg);
+  --color-surface: var(--color-surface);
+  --color-surface-2: var(--color-surface-2);
+  --color-border: var(--color-border);
+  --color-border-strong: var(--color-border-strong);
+  --color-text: var(--color-text);
+  --color-text-2: var(--color-text-2);
+  --color-muted: var(--color-muted);
+  --color-accent: var(--color-accent);
+  --color-accent-hover: var(--color-accent-hover);
+  --color-accent-soft: var(--color-accent-soft);
+  --color-on-accent: var(--color-on-accent);
+  --color-action: var(--color-action);
+  --color-action-hover: var(--color-action-hover);
+  --color-on-action: var(--color-on-action);
+  --color-nav-active: var(--color-nav-active);
+  --color-nav-active-bar: var(--color-nav-active-bar);
+  --color-nav-active-text: var(--color-nav-active-text);
+  --color-row-hover: var(--color-row-hover);
+  --color-focus-ring: var(--color-focus-ring);
+  --color-brand: var(--color-brand);
+  --color-brand-soft: var(--color-brand-soft);
+  --color-on-brand: var(--color-on-brand);
+  --color-overlay: var(--color-overlay);
+  --color-card-open-border: var(--color-card-open-border);
+  --color-success: var(--color-success);
+  --color-success-soft: var(--color-success-soft);
+  --color-info: var(--color-info);
+  --color-info-soft: var(--color-info-soft);
+  --color-warning: var(--color-warning);
+  --color-warning-soft: var(--color-warning-soft);
+  --color-danger: var(--color-danger);
+  --color-danger-soft: var(--color-danger-soft);
+  --color-danger-soft-hover: var(--color-danger-soft-hover);
+  --color-on-danger: var(--color-on-danger);
+  --color-neutral: var(--color-neutral);
+  --color-neutral-soft: var(--color-neutral-soft);
+  --color-search-hit: var(--color-search-hit);
+  --color-search-hit-text: var(--color-search-hit-text);
+
+  --color-icon-teal: var(--icon-teal);
+  --color-icon-teal-soft: var(--icon-teal-soft);
+  --color-icon-blue: var(--icon-blue);
+  --color-icon-blue-soft: var(--icon-blue-soft);
+  --color-icon-violet: var(--icon-violet);
+  --color-icon-violet-soft: var(--icon-violet-soft);
+  --color-icon-green: var(--icon-green);
+  --color-icon-green-soft: var(--icon-green-soft);
+  --color-icon-amber: var(--icon-amber);
+  --color-icon-amber-soft: var(--icon-amber-soft);
+  --color-icon-rose: var(--icon-rose);
+  --color-icon-rose-soft: var(--icon-rose-soft);
+  --color-icon-sky: var(--icon-sky);
+  --color-icon-sky-soft: var(--icon-sky-soft);
+  --color-icon-slate: var(--icon-slate);
+  --color-icon-slate-soft: var(--icon-slate-soft);
+
+  --radius-*: initial;
+  --radius-control: var(--radius-control);
+  --radius-card: var(--radius-card);
+  --radius-pill: var(--radius-pill);
+  --radius-tile: var(--radius-tile);
+  --radius-rail: var(--radius-rail);
+  --radius-mark: var(--radius-mark);
+
+  --text-*: initial;
+  --text-2xs: var(--text-2xs);
+  --text-xs: var(--text-xs);
+  --text-sm: var(--text-sm);
+  --text-base: var(--text-base);
+  --text-md: var(--text-md);
+  --text-lg: var(--text-lg);
+  --text-xl: var(--text-xl);
+  --text-2xl: var(--text-2xl);
+
+  --shadow-*: initial;
+  --shadow-card: var(--shadow-card);
+  --shadow-pop: var(--shadow-pop);
+  --shadow-btn: var(--shadow-btn);
+
+  --font-*: initial;
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+
+  --ease-*: initial;
+  --ease-out: var(--ease-out);
+
+  --spacing: var(--space-1);
+  --breakpoint-*: initial;
+  --breakpoint-sm: 480px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1024px;
+  --breakpoint-xl: 1280px;
+}
+
+/* 전역 기본 규칙 (DESIGN_TOKENS.md 8.3) */
+@layer base {
+  * { box-sizing: border-box; margin: 0; }
+  *, ::before, ::after { border-width: 0; }
+  ul, ol { padding: 0; list-style: none; }
+  button, input, select, textarea { font: inherit; letter-spacing: inherit; }
+  button:not(:disabled), [role='button']:not([aria-disabled='true']), summary, select:not(:disabled) { cursor: pointer; }
+  button:disabled, [aria-disabled='true'], select:disabled { cursor: not-allowed; }
+  button { background-color: transparent; }
+}
+
+/* next/font/local 이 만든 Pretendard 를 폰트 스택(Apple SD Gothic Neo 다음 자리)에 잇는다. 순서는 토큰 그대로다. */
+:root { --font-sans: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", var(--font-pretendard-local), Pretendard, "Malgun Gothic", "맑은 고딕", sans-serif; }
+
+html { color-scheme: light; }
+html[data-theme='dark'] { color-scheme: dark; }
+
+body {
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  font-weight: 500;
+  letter-spacing: var(--tracking);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  word-break: keep-all; /* 한국어: 어절 중간에서 끊지 않는다 (전역 한 곳) */
+  overflow-wrap: break-word;
+}
+a { color: var(--color-accent); }
+:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+svg { flex: none; }
+
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+@media (pointer: coarse) {
+  button, [role='button'], select { min-height: var(--control-h-touch); }
+}
+
+/* 스켈레톤 광택 (4.2, 5.19) */
+@keyframes skel-sweep { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.skel {
+  background-color: var(--skeleton-base);
+  background-image: linear-gradient(110deg, transparent 35%, var(--skeleton-sheen) 50%, transparent 65%);
+  background-size: 200% 100%;
+  animation: skel-sweep 2s linear infinite;
+  border-radius: calc(var(--radius-control) - 4px);
+}
+.skel:nth-child(2n) { animation-delay: 0.12s; }
+.skel:nth-child(3n) { animation-delay: 0.24s; }
+
+/* 상단 진행바 (5.19) */
+@keyframes bar-run { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+.topbar-progress { background: var(--grad-loading); box-shadow: 0 0 10px var(--color-loading-2), 0 0 5px var(--color-loading-3); animation: bar-run 1.4s var(--ease-out) infinite; }
+
+/* 토스트 등장 (5.13) */
+@keyframes toast-in { from { opacity: 0; transform: translateY(-10px) scale(0.98); } to { opacity: 1; transform: none; } }
+.toast-in { animation: toast-in var(--dur-base) var(--ease-out); }
+
+/* 버튼 안 loading 회전 — 스피너가 허용되는 유일한 자리 */
+@keyframes btn-spin { to { transform: rotate(360deg); } }
+.btn-spin { animation: btn-spin 0.8s linear infinite; }
+
+@keyframes pop-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.pop-in { animation: pop-in var(--dur-fast) var(--ease-out); }
+
+@media (prefers-reduced-motion: reduce) {
+  .skel { animation: none; background-image: none; }
+  .topbar-progress { animation: none; }
+  .toast-in, .pop-in { animation: none; }
+  .btn-spin { animation: none; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
