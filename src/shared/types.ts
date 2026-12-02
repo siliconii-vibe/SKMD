@@ -1,0 +1,107 @@
+// 화면·서버 공용 타입
+import type { ErrorCode } from "./errors";
+
+export type ApiError = { error: ErrorCode; detail?: string };
+
+/** 스타일코리안 어드민에서 읽은 구성상품 1개 (sk.read) */
+export type SkItem = {
+  it_id: string;
+  it_stock_qty: string;
+  ca_id3: string;
+  s2_product_code: string;
+  s2_weight: string;
+  s2_prod_measure: string;
+  brandIdx: string;
+  it_name: string;
+  hs_code: string;
+  hts_code: string;
+  specifications: string;
+  how_to_use: string;
+  key_ingredients: string;
+  ingredients: string;
+  it_price: string;
+  it_cust_price: string;
+  desc: string;
+  thumb: string;
+  avail?: number | null | undefined;
+};
+
+/** 번들을 만들 구성품 (코드·수량·CMS 중량 + 스타일코리안 값) */
+export type BundlePart = { code: string; qty: number; weight?: string | number | null | undefined; sk: SkItem };
+
+export type StockInfo = Record<string, { avail: number; salesRecent: number }>;
+
+export type StockRow = { code: string; qty: number; avail: number; sales: number; reserve: number; net: number; rawSets: number; netSets: number };
+export type StockResult = { qty: number; cap: number; by: string; rows: StockRow[]; warn: string[] };
+
+export type BundleFields = {
+  s2_product_code: string;
+  s2_weight: number | "";
+  s2_prod_measure: number | "";
+  hs_code: string;
+  hts_code: string;
+  specifications: string;
+  how_to_use: string;
+  key_ingredients: string;
+  ingredients: string;
+  it_price: number | "";
+  it_cust_price: number | "";
+  it_stock_qty: number | "";
+  it_name?: string;
+};
+
+export type BundleDraft = {
+  warn: string[];
+  brand: string;
+  stock: number | "";
+  sellable: number | "";
+  category: string;
+  desc: string;
+  links: string[];
+  linkError?: string;
+  fields: BundleFields;
+};
+
+/** CMS 목록 행 */
+export type ProductRow = {
+  prod_cd: string; prod_nm: string; prod_gbn: string; mnuf_nm: string; bar_code: string; brand_nm: string;
+  line_nm: string; class1_nm: string; class2_nm: string; price: string; use_yn: string; rgst_user: string;
+};
+export type ProductsResponse = {
+  rows: ProductRow[]; total: number; page: number; pages: number; size: number; scanned: number; full: boolean; capped: boolean; canMore: boolean;
+};
+
+export type DetailSection = { title: string; fields: [string, string][] };
+export type DetailResponse = { sections: DetailSection[] };
+
+export type CmpsRow = {
+  prod_cd: string; prod_nm: string; qty: string; mnuf_nm: string; brand_nm: string; line_nm: string;
+  class1_nm: string; class2_nm: string; weight: string; price: string;
+};
+export type CmpsResponse = { rows: CmpsRow[] };
+
+export type MarginComp = { code: string; name: string; qty: number; ucost: number; skAvail: number | null; opoAvail: number | null; sales14: number };
+export type MarginResponse = {
+  sku: string; name: string; msrp: number | null; price: number | null; stock: number | null; ideal: number; idealBy: string;
+  cost: number; costMissing: string[]; comps: MarginComp[];
+};
+
+export type CostsRow = { cost: number; costMissing: string[]; comps: { code: string; name: string; qty: number; ucost: number }[]; none: boolean };
+export type CostsResponse = { rows: Record<string, CostsRow> };
+
+export type SetJobRow = { sku: string; name: string; price: number | null; msrp: number | null; stock: number | null; id: string | null };
+export type SetJobState =
+  | { state: "none" }
+  | { state: "running"; phase: string; done: number; total: number; onSale: string; brand: string | null; skCount?: number; cmsCount?: number; cmsCapped?: boolean }
+  | { state: "done"; phase: string; done: number; total: number; onSale: string; brand: string | null; rows: SetJobRow[]; skCount: number; cmsCount: number; cmsCapped: boolean }
+  | { state: "error"; phase: string; done: number; total: number; onSale: string; brand: string | null; err: ErrorCode };
+
+export type BundleForm = { sale: string | null; show: string | null; manual: string | null; stock: string; price: string; cust: string; name: string; sku: string; centered: string };
+export type BundleResponse = {
+  sku: string; brand: string; name: string; weight: number | ""; measure: number | ""; price: number | ""; cust: number | ""; stock: number | "";
+  stockBy: string; sellable: number | ""; category: string; warn: string[];
+  dry?: boolean; descImgs?: number; form?: BundleForm; clicked?: boolean; id?: string;
+};
+
+export type PromoResponse = { id: string; before: string; after: string; saved: false };
+export type BrandsResponse = { rows: { nm: string }[] };

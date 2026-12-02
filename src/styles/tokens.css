@@ -1,0 +1,251 @@
+:root {
+  /* ── 표면 · 텍스트 · 보더 ── */
+  --color-bg: #F5F6F8;
+  --color-surface: #FFFFFF;
+  --color-surface-2: #F1F2F5;
+  --color-border: #ECEDF1;
+  --color-border-strong: #DEDFE6;
+  --color-text: #18181B;
+  --color-text-2: #46464D;
+  --color-muted: #5F5F68;
+
+  /* ── 액센트(모노크롬) · 액션(primary 버튼 전용) ── */
+  --color-accent: #111114;
+  --color-accent-hover: #000000;
+  --color-accent-soft: #EAEBEE;
+  --color-on-accent: #FFFFFF;
+  --color-action: #32323B;
+  --color-action-hover: #212128;
+  --color-on-action: #FFFFFF;
+
+  /* ── 인터랙션 상태 — 얹힌 표면 기준 선택 1.5:1 · hover 1.25:1 ── */
+  --color-nav-active: #D0D1D7;
+  --color-nav-active-bar: #111114;
+  --color-nav-active-text: #111114;
+  --color-row-hover: #E2E3E9;
+  --color-focus-ring: rgba(17, 17, 20, 0.16);
+
+  /* ── 브랜드 — 로고 · 브랜드 모먼트 전용(버튼 · 상태 금지) ── */
+  --color-brand: #E6002D;
+  --color-brand-soft: #FCE8EC;
+  --color-on-brand: #FFFFFF;
+
+  /* ── 강조 표면(무채 표면 위에 온도만) · 펼친 카드 테두리 ── */
+  --color-focus-surface: color-mix(in srgb, var(--color-brand) 3%, var(--color-surface));
+  --color-focus-border: color-mix(in srgb, var(--color-brand) 10%, var(--color-border-strong));
+  --color-card-open-border: #B0B2BC;
+
+  /* ── 로딩 — 상단 진행바 전용 ── */
+  --color-loading-1: #E6002D;
+  --color-loading-2: #FF6B6B;
+  --color-loading-3: #FFA25C;
+  --grad-loading: linear-gradient(90deg, var(--color-loading-1) 0%, var(--color-loading-2) 48%, var(--color-loading-3) 100%);
+
+  /* ── 상태(시맨틱) ── */
+  --color-danger: #D42A3D;
+  --color-danger-soft: #FCE4E7;
+  --color-danger-soft-hover: color-mix(in oklab, var(--color-danger-soft) 80%, var(--color-danger));
+  --color-on-danger: #FFFFFF;
+  --color-warning: #B45309;
+  --color-warning-soft: #FBEFD5;
+  --color-success: #15803D;
+  --color-success-soft: #DCFAE6;
+  --color-info: #2563EB;
+  --color-info-soft: #DCE8FF;
+  --color-neutral: #52525B;
+  --color-neutral-soft: #ECECF1;
+
+  /* ── 아이콘 팔레트 — 장식 전용(상태 금지) ── */
+  --icon-teal: #0E7466;      --icon-teal-soft: #E0F0ED;
+  --icon-blue: #2563EB;      --icon-blue-soft: #E3ECFB;
+  --icon-violet: #7C3AED;    --icon-violet-soft: #EFE9FB;
+  --icon-green: #1D7A3E;     --icon-green-soft: #E3F2E8;
+  --icon-amber: #B45309;     --icon-amber-soft: #F8EEDA;
+  --icon-rose: #C2414F;      --icon-rose-soft: #FAE7E9;
+  --icon-sky: #0369A1;       --icon-sky-soft: #E1F0F8;
+  --icon-slate: #5A5A63;     --icon-slate-soft: #EDEDF0;
+  --icon-glyph-mix: 85%;
+  --icon-glyph-base: #FFFFFF;
+
+  /* ── 차트 범주색 — 고정 순서 · 글자색 금지 ── */
+  --chart-1: #2A78D6;
+  --chart-2: #EB6834;
+  --chart-3: #1BAF7A;
+  --chart-ink: #121215;
+
+  /* ── 검색어 강조 ── */
+  --color-search-hit: #F9DD6E;
+  --color-search-hit-text: #18181B;
+
+  /* ── 아바타 ── */
+  --grad-avatar: linear-gradient(135deg, #2C2C33, #111114);
+  --grad-avatar-admin: linear-gradient(135deg, #E8577A 0%, #B8274E 100%);
+  --grad-avatar-g2: linear-gradient(135deg, #8E7CEB 0%, #5B49C7 100%);
+  --grad-avatar-bm: linear-gradient(135deg, #D9774C 0%, #9E4426 100%);
+  --grad-avatar-g3: linear-gradient(135deg, #3A9C84 0%, #17705F 100%);
+  --avatar-ink: #FFFFFF;
+
+  /* ── 스켈레톤 ── */
+  --skeleton-base: var(--color-surface-2);
+  --skeleton-sheen: rgba(255, 255, 255, 0.72);
+
+  /* ── 딤 ── */
+  --color-overlay: rgba(0, 0, 0, 0.45);   /* 권장(신규) — 운영 중인 포털은 같은 값을 리터럴로 쓴다 */
+
+  /* ── 그림자 ── */
+  --shadow-card: 0 1px 2px rgba(24, 24, 27, 0.04), 0 4px 12px rgba(24, 24, 27, 0.05);
+  --shadow-pop: 0 4px 12px rgba(24, 24, 27, 0.07), 0 18px 42px rgba(24, 24, 27, 0.12);
+  --shadow-btn: 0 2px 6px rgba(24, 24, 27, 0.10), 0 8px 20px rgba(24, 24, 27, 0.10);
+
+  /* ── 라운드 ── */
+  --radius-control: 9px;
+  --radius-card: 14px;
+  --radius-pill: 999px;
+  --radius-tile: 7px;
+  --radius-rail: 5px;
+  --radius-mark: 3px;
+
+  /* ── 간격(4px 스케일) ── */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* ── 타이포 ── */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo",
+    Pretendard, "Malgun Gothic", "맑은 고딕", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;   /* 권장(신규) */
+  --tracking: -0.2px;
+  --text-2xs: 11px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-md: 16px;
+  --text-lg: 18px;
+  --text-xl: 20px;
+  --text-2xl: 24px;
+  --weight-medium: 500;      /* 권장(신규) — 본문 기본 */
+  --weight-semibold: 600;    /* 권장(신규) */
+  --weight-bold: 700;        /* 권장(신규) */
+  --leading-none: 1;         /* 권장(신규) */
+  --leading-tight: 1.2;      /* 권장(신규) */
+  --leading-normal: 1.5;     /* 권장(신규) */
+  --leading-relaxed: 1.55;   /* 권장(신규) */
+
+  /* ── 레이아웃 ── */
+  --topbar-h: 60px;
+  --pagebar-h: 48px;
+  --sidebar-w: 248px;
+  --sidebar-w-collapsed: 64px;
+  --asst-w: 420px;
+  --drawer-w-lg: 960px;
+  --content-max: 2200px;
+  --control-h-touch: 44px;
+  --table-min: 640px;
+
+  /* ── 모션 ── */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 0.14s;
+  --dur-base: 0.2s;
+  --dur-slow: 0.35s;
+  --dur-stagger: 0.03s;
+
+  /* ── 층 — 사이에 끼워 넣지 않는다 ── */
+  --z-sticky: 10;
+  --z-topbar: 20;
+  --z-guide: 25;
+  --z-dropdown: 30;
+  --z-drawer-overlay: 40;
+  --z-drawer: 50;
+  --z-modal-overlay: 100;
+  --z-modal: 110;
+  --z-portal: 130;
+  --z-portal-nested: 140;
+  --z-toast: 200;
+}
+
+[data-theme='dark'] {
+  --color-bg: #131316;
+  --color-surface: #1A1A1E;
+  --color-surface-2: #232327;
+  --color-border: #2E2E34;
+  --color-border-strong: #3A3A43;
+  --color-text: #ECECEF;
+  --color-text-2: #B9B9C1;
+  --color-muted: #8B8B94;
+
+  --color-accent: #F4F4F5;
+  --color-accent-hover: #FFFFFF;
+  --color-accent-soft: #26262C;
+  --color-on-accent: #121215;
+  /* 액션은 흰색으로 뒤집지 않는다(의도된 예외) */
+  --color-action: #4E4E5A;
+  --color-action-hover: #5D5D6A;
+  --color-on-action: #FFFFFF;
+
+  --color-nav-active: #45454B;
+  --color-nav-active-bar: #F4F4F5;
+  --color-nav-active-text: #F4F4F5;
+  --color-row-hover: #38383E;
+  --color-focus-ring: rgba(244, 244, 245, 0.24);
+
+  --color-brand: #FF4D67;
+  --color-brand-soft: #331B21;
+  --color-on-brand: #FFFFFF;
+
+  /* 다크는 색을 더 넣지 않고 표면을 들어올린다 · oklab 로 섞는다 */
+  --color-focus-surface: color-mix(in oklab, var(--color-brand) 4%, var(--color-surface-2));
+  --color-focus-border: color-mix(in oklab, var(--color-brand) 20%, var(--color-border-strong));
+  --color-card-open-border: #55555F;
+
+  --color-loading-1: #FF4D67;
+  --color-loading-2: #FF8A80;
+  --color-loading-3: #FFC97A;
+
+  --color-danger: #FB7185;
+  --color-danger-soft: #3A1D23;
+  --color-danger-soft-hover: color-mix(in oklab, var(--color-danger-soft) 85%, var(--color-danger));
+  --color-on-danger: #121215;
+  --color-warning: #FBBF24;
+  --color-warning-soft: #382C12;
+  --color-success: #4ADE80;
+  --color-success-soft: #123320;
+  --color-info: #7CA6F5;
+  --color-info-soft: #1C2B4E;
+  --color-neutral: #A1A1AA;
+  --color-neutral-soft: #26262B;
+
+  --icon-teal: #3CBBA8;      --icon-teal-soft: #143430;
+  --icon-blue: #7CA6F5;      --icon-blue-soft: #1B2740;
+  --icon-violet: #B79AF2;    --icon-violet-soft: #2A2140;
+  --icon-green: #55C07C;     --icon-green-soft: #17301F;
+  --icon-amber: #E0A93E;     --icon-amber-soft: #392E17;
+  --icon-rose: #E58794;      --icon-rose-soft: #3A2228;
+  --icon-sky: #6BC1E8;       --icon-sky-soft: #16303D;
+  --icon-slate: #9C9CA5;     --icon-slate-soft: #26262B;
+  --icon-glyph-mix: 100%;
+
+  --chart-1: #3987E5;
+  --chart-2: #D95926;
+  --chart-3: #199E70;
+  --chart-ink: #121215;
+
+  --color-search-hit: #6B5514;
+  --color-search-hit-text: #FFF7D6;
+
+  --grad-avatar: linear-gradient(135deg, #FFFFFF, #CFCFD6);
+
+  --skeleton-base: var(--color-surface-2);
+  --skeleton-sheen: rgba(255, 255, 255, 0.06);
+
+  --color-overlay: rgba(0, 0, 0, 0.45);   /* 권장(신규) */
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 14px rgba(0, 0, 0, 0.35);
+  --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.4), 0 20px 48px rgba(0, 0, 0, 0.55);
+  --shadow-btn: 0 2px 8px rgba(0, 0, 0, 0.45), 0 10px 24px rgba(0, 0, 0, 0.5);
+}
