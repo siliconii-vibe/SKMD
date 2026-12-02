@@ -51,7 +51,7 @@ CMS 세트상품을 읽어 스타일코리안 어드민에 번들을 등록하�
 | 서버가 안 열림 | 꺼져 있거나 4310 포트 사용 중 | `start.cmd`, `npm run doctor` |
 | 서버를 다시 켜면 작업이 "중단됨" | 진행 중이던 작업은 재시작 때 중단 처리 | 미리보기부터 다시 |
 
-로그는 `logs/` (`aside.log`, `server.log`, 실패 화면 캡처). 쿠키·토큰·비밀번호는 기록하지 않습니다. 작업 결과 기록과 미리보기 썸네일은 `.data/` (커밋 안 됨).
+로그는 `logs/` (`aside.log`, `server.log`, 실패 화면 캡처), 작업 기록과 미리보기 썸네일은 `.data/` (모두 커밋 안 됨). 쿠키·토큰·비밀번호는 기록하지 않습니다.
 
 ## 맥/리눅스
 `./start.sh` (백그라운드 `./start.sh --background`, 종료 `./stop.sh`). 나머지는 같습니다. Aside 는 `aside` 명령이 PATH 에 있어야 합니다.
@@ -62,18 +62,11 @@ CMS 세트상품을 읽어 스타일코리안 어드민에 번들을 등록하�
 - **작업** (`src/server/jobs.ts`): 미리보기·등록은 백그라운드 작업. 등록은 `canRegister`(`src/shared/rules/job-gate.ts`)를 통과해야만 시작: 같은 상품의 성공한 미리보기 존재, 2시간 이내, 그 미리보기로 이미 등록하지 않음, 확인창 확인 표시. 직접 등록 API 는 없습니다.
 - 규칙(합산·재고·상품명·설명 합치기·썸네일 합성·중복 SKU 차단·판매/노출 OFF)은 `src/shared/rules/` 와 `src/server/bundle.ts`, `sk.ts`.
 
-```
-src/app/         화면(App Router) + api/ (Route Handlers)
-src/server/      서버 전용: aside.ts aside-cli.ts status.ts guard.ts jobs.ts cms.ts sk.ts thumb.ts bundle.ts setjob.ts
-src/shared/      공용 타입·오류 문구·순수 규칙(rules/, vitest 시험)
-src/components/  ui/ shell/ jobs/ 와 화면별 컴포넌트
-src/lib/api.ts   브라우저에서 서버를 부르는 함수
-scripts/doctor.ts  처음 실행 점검 (npm run doctor)
-```
+폴더 구조와 개발 규칙은 `CLAUDE.md` 와 `docs/개발지침.md` 에 있습니다. `scripts/doctor.ts` 는 처음 실행 점검(`npm run doctor`)입니다.
 
 ## 개발·점검
-`npm run typecheck && npm run lint && npm test && npm run build` (그리고 `npm run knip`). 설정은 `.env.example` 참고(`.env.local`, 커밋 금지). 기능을 바꾸기 전에 `CLAUDE.md`, UI는 `DESIGN_TOKENS.md` 를 먼저 읽습니다.
+`npm run typecheck && npm run lint && npm test && npm run build && npm run knip`. 설정은 `.env.example` 참고(`.env.local`, 커밋 금지). UI는 `DESIGN_TOKENS.md` 를 먼저 읽습니다.
 
 ## 서버 PC에서 처음 확인해야 할 것 (개발 PC에서는 로그인이 없어 확인하지 못한 부분)
-로그인된 상태의 CMS 목록·상품구성 읽기, 스타일코리안 검색·구성품 읽기·폼 채우기, 썸네일 합성, 실제 등록은 개발 PC에서 실행해 보지 못했습니다(예전 앱·이식본에서 동작하던 코드를 그대로 되살렸습니다). 서버 PC에서 아래 순서로 한 번 확인하세요.
+로그인된 상태의 CMS 목록·상품구성 읽기, 스타일코리안 검색·구성품 읽기·폼 채우기, 썸네일 합성, 실제 등록은 개발 PC에서 실행해 보지 못했습니다. 서버 PC에서 아래 순서로 한 번 확인하세요.
 1. 세 칩이 초록인지. 2. CMS 목록 불러오기. 3. 상품 하나로 [번들 미리보기] — 이름·중량·가격·재고·설명·썸네일 확인(여기까지는 저장 안 함). 4. 시험 삼아 등록할 상품이 정해지면 [등록]. 이상하면 `logs/` 의 `fail-*.png` 를 확인.
