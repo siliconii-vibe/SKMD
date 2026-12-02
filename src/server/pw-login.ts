@@ -29,6 +29,8 @@ export async function playwrightLogin(site: Site, opt: { signal: { cancelled: bo
     const chain: ChainStep[] = [];
     const cmsHost = new URL(env.cms).hostname;
     page.on("framenavigated", (f) => { if (f === page.mainFrame()) { try { const u = new URL(f.url()); chain.push({ host: u.hostname, path: u.pathname, paramNames: [...u.searchParams.keys()] }); } catch { /* about:blank 등 */ } } });
+    let skAuthOk = false; // 어드민 화면이 스스로 부르는 인증 확인 API가 200이면 로그인 완료
+    page.on("response", (r) => { if (site === "sk" && /\/admin\/auth\/me(\?|$)/.test(new URL(r.url()).pathname + "?") && r.status() === 200) skAuthOk = true; });
     await page.goto(site === "cms" ? env.cms + "/Code/ProdList" : SK_BASE, { waitUntil: "domcontentloaded" }).catch(() => undefined);
     await page.bringToFront().catch(() => undefined);
     const t0 = Date.now();
@@ -36,7 +38,13 @@ export async function playwrightLogin(site: Site, opt: { signal: { cancelled: bo
       if (opt.signal.cancelled || Date.now() - t0 > LOGIN_WAIT_MS || page.isClosed()) return null;
       try {
         const u = new URL(page.url());
-        if (site === "cms" ? u.hostname === cmsHost : u.pathname.startsWith("/admin") && !/로그인이 필요합니다/.test(await page.evaluate(() => document.body.innerText).catch(() => ""))) break;
+        if (site === "cms") { if (u.hostname === cmsHost) break; }
+        else if (skAuthOk) break;
+        else if (u.pathname.startsWith("/admin")) {
+          // 화면 JS가 그리기 전에는 본문이 비어 있어 '로그인 안내 없음'만으로는 로그인으로 오판한다 → 로그인 후에만 보이는 '상품 목록' + 비밀번호 칸 없음을 함께 본다
+          const seen = await page.evaluate(() => ({ text: document.body.innerText, pw: !!document.querySelector('input[type="password"]') })).catch(() => ({ text: "", pw: true }));
+          if (/상품 목록/.test(seen.text) && !/로그인이 필요합니다/.test(seen.text) && !seen.pw) break;
+        }
       } catch { /* 이동 중 */ }
       await new Promise((r) => setTimeout(r, 1000));
     }
