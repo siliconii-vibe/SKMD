@@ -1,0 +1,31 @@
+name: CI
+
+# 모든 push·PR에서 타입 검사·린트·테스트·빌드를 돌린다.
+# 배포(CD)는 Vercel Git 연동이 맡는다: main push → Production, 그 외 브랜치·PR → Preview.
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - name: 타입 검사
+        run: npm run typecheck
+      - name: 린트
+        run: npm run lint
+      - name: 테스트
+        run: npm test
+      - name: 빌드
+        run: npm run build
