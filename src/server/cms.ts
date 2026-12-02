@@ -6,6 +6,7 @@ import { env } from "./env";
 import type { Ctx } from "./guard";
 import type { CmpsResponse, CostsResponse, DetailResponse, ProductRow, ProductsResponse } from "@/shared/types";
 import { sumCost } from "@/shared/rules/margin";
+import { cmsGetJson } from "./http-session";
 
 const SK_WH = "WH000045"; // SK-WH
 const OPO_WH = "WH000028"; // 오포
@@ -121,7 +122,16 @@ export async function list(ctx: Ctx, who: string, page: number, refresh: boolean
 
 const nameSchema = z.object({ name: z.string() });
 /** CMS에 등록된 상품명 (상품코드가 정확히 일치하는 행) */
-export function name(ctx: Ctx, cd: string): Promise<{ name: string } | Fail> {
+export async function name(ctx: Ctx, cd: string): Promise<{ name: string } | Fail> {
+  const j = rawList.safeParse(await cmsGetJson(ctx.slot, "name", "/ProdProcess/List", { mode: "R00", key_val: "", block_gbn: "F", block_pages: "10", page_rows: "100", curr_block: "1", curr_page: "1", base_key: "", curr_lang: "KOR", prod_cd: cd }));
+  if (j.success) {
+    const m = (j.data.data ?? []).filter((x) => String(x.prod_cd ?? "").trim().toLowerCase() === cd.toLowerCase());
+    const m0 = m[0];
+    return m.length === 1 && m0 && String(m0.prod_nm ?? "").trim() ? { name: String(m0.prod_nm).trim() } : { error: "NOT_FOUND" };
+  }
+  return namePage(ctx, cd);
+}
+function namePage(ctx: Ctx, cd: string): Promise<{ name: string } | Fail> {
   return run(ctx, env.cms + "/Code/ProdList", async (cd: string): Promise<{ name: string } | { error: "NOT_FOUND" }> => {
     const r = await jQuery.ajax({ url: "/ProdProcess/List", type: "GET", dataType: "json", contentType: "Application/json",
       data: { mode: "R00", key_val: "", block_gbn: "F", block_pages: 10, page_rows: 100, curr_block: 1, curr_page: 1, base_key: "", curr_lang: "KOR", prod_cd: cd } });
@@ -159,7 +169,25 @@ export function detail(ctx: Ctx, cd: string): Promise<DetailResponse | Fail> {
 const cmpsSchema = z.object({ rows: z.array(z.object({
   prod_cd: z.string(), prod_nm: z.string(), qty: z.string(), mnuf_nm: z.string(), brand_nm: z.string(), line_nm: z.string(), class1_nm: z.string(), class2_nm: z.string(), weight: z.string(), price: z.string(),
 })) });
-export function cmps(ctx: Ctx, cd: string): Promise<CmpsResponse | Fail> {
+const rawList = z.object({ err: z.union([z.number(), z.string()]), data: z.array(z.record(z.string(), z.unknown())).optional() });
+const CMPS_KEYS = ["prod_cd", "prod_nm", "qty", "mnuf_nm", "brand_nm", "line_nm", "class1_nm", "class2_nm", "weight", "price"];
+
+/** 저장한 세션으로 서버가 직접 읽는다(브라우저 없이). 안 되면 아래 Aside 페이지 방식으로 대체한다. */
+async function cmpsHttp(ctx: Ctx, cd: string): Promise<CmpsResponse | Fail | null> {
+  const j = rawList.safeParse(await cmsGetJson(ctx.slot, "cmps", "/Sys/GetList", { sp_name: "USP_PROD", sp_mode: "R07", prod_cd: cd }));
+  if (!j.success) return null;
+  if (j.data.err != 0) return { error: "CMS_ERROR" };
+  const rows = (j.data.data ?? []).map((x) => Object.fromEntries(CMPS_KEYS.map((k) => [k, x[k] == null ? "" : String(x[k])])));
+  const v = cmpsSchema.safeParse({ rows });
+  return v.success ? v.data : null;
+}
+
+export async function cmps(ctx: Ctx, cd: string): Promise<CmpsResponse | Fail> {
+  const h = await cmpsHttp(ctx, cd);
+  if (h) return h;
+  return cmpsPage(ctx, cd);
+}
+function cmpsPage(ctx: Ctx, cd: string): Promise<CmpsResponse | Fail> {
   return run(ctx, env.cms + "/Code/ProdCmps?prod_cd=" + encodeURIComponent(cd), async (cd: string): Promise<{ rows: Record<string, string>[] } | { error: "CMS_ERROR" }> => {
     const r = await jQuery.ajax({ url: "/Sys/GetList", type: "GET", dataType: "json", contentType: "Application/json", data: { sp_name: "USP_PROD", sp_mode: "R07", prod_cd: cd } });
     if (!r || r.err != 0) return { error: "CMS_ERROR" };
@@ -276,9 +304,20 @@ const compsOutSchema = z.object({ out: z.record(z.string(), z.array(z.object({ c
 const costSchema = z.object({ cost: z.record(z.string(), z.number()) });
 
 /** 공급가만 빠르게: 여러 세트코드의 구성품과 평균단가를 한 번에 읽는다 (재고·판매량은 읽지 않는다). 한 번에 40건까지. */
+async function compsHttp(ctx: Ctx, list: string[]): Promise<{ out: Record<string, { code: string; name: string; qty: number }[]> } | null> {
+  const out: Record<string, { code: string; name: string; qty: number }[]> = {};
+  for (const cd of list) {
+    const j = rawList.safeParse(await cmsGetJson(ctx.slot, "costs", "/Sys/GetList", { sp_name: "USP_PROD", sp_mode: "R07", prod_cd: cd }));
+    if (!j.success || j.data.err != 0) return null;
+    out[cd] = (j.data.data ?? []).map((x) => ({ code: String(x.prod_cd ?? "").trim(), name: String(x.prod_nm ?? ""), qty: Number(x.qty) || 0 }));
+  }
+  return { out };
+}
+
 export async function costsBatch(ctx: Ctx, codes: string[]): Promise<CostsResponse | Fail> {
   const list = [...new Set(codes.map((c) => String(c).trim()).filter(Boolean))].slice(0, 40);
-  const a = await run(ctx, env.cms + "/Code/ProdList", async (list: string[]): Promise<{ out: Record<string, { code: string; name: string; qty: number }[]> } | { error: "CMS_ERROR" }> => {
+  const viaHttp = await compsHttp(ctx, list);
+  const a = viaHttp ?? await run(ctx, env.cms + "/Code/ProdList", async (list: string[]): Promise<{ out: Record<string, { code: string; name: string; qty: number }[]> } | { error: "CMS_ERROR" }> => {
     const out: Record<string, { code: string; name: string; qty: number }[]> = {};
     for (const cd of list) {
       const r = await jQuery.ajax({ url: "/Sys/GetList", type: "GET", dataType: "json", contentType: "Application/json", data: { sp_name: "USP_PROD", sp_mode: "R07", prod_cd: cd } });

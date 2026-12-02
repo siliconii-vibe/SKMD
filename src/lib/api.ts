@@ -1,7 +1,7 @@
 // 브라우저 쪽에서 서버를 부르는 타입 붙은 함수들. 화면은 여기 있는 함수로만 서버를 부른다.
 import { errorMessage, isErrorCode, type ErrorCode } from "@/shared/errors";
 import type {
-  BrandsResponse, BundleResponse, CmpsResponse, CostsResponse, DetailResponse, MarginResponse, ProductsResponse, PromoResponse, SetJobState,
+  BrandsResponse, JobView, CmpsResponse, CostsResponse, DetailResponse, MarginResponse, ProductsResponse, PromoResponse, SetJobState,
 } from "@/shared/types";
 
 export class ApiError extends Error {
@@ -51,7 +51,8 @@ export type SiteLoginState = "ok" | "login" | "error" | "check";
 export type LoginStatus = {
   cms: SiteLoginState; sk: SiteLoginState; cmsUser?: string | null; skUser?: string | null; at: number;
   aside: { ok: boolean; code: ErrorCode | null; detail: string | null; account: string | null };
-  hasSpace: boolean;
+  handoff?: { cms: { ok: boolean; note: string } | null; sk: { ok: boolean; note: string } | null };
+  http?: { cms: { ok: boolean; note: string } | null; sk: { ok: boolean; note: string } | null };
 };
 
 export const getLoginStatus = () => request<LoginStatus>("/api/login/status");
@@ -73,9 +74,10 @@ export const getBrands = (query: string) => request<BrandsResponse>(`/api/brands
 export const startSetJob = (o: { onSale: "true" | "false" | "all"; brand?: string }) =>
   request<{ started: true }>(`/api/setjob?${q({ onsale: o.onSale, brand_nm: o.brand })}`, { method: "POST", headers: LOCAL });
 export const getSetJob = () => request<SetJobState>("/api/setjob");
-/** 번들 시험 입력(submit=false, 저장 안 함) 또는 실제 등록(submit=true: 사람이 확인창에서 누른 경우에만) */
-export const runBundle = (cd: string, o: { submit: boolean }) =>
-  request<BundleResponse>(`/api/bundle?${q({ prod_cd: cd, submit: o.submit })}`, { method: "POST", headers: LOCAL });
+export const listJobs = () => request<{ jobs: JobView[] }>("/api/jobs");
+/** 번들 시험 입력(submit=false) 또는 실제 등록(submit=true: 사람이 확인창에서 누른 경우에만)을 백그라운드 작업으로 시작한다 */
+export const startBundleJob = (cd: string, o: { submit: boolean }) => request<{ job: JobView }>(`/api/jobs?${q({ kind: "bundle", prod_cd: cd, submit: o.submit })}`, { method: "POST", headers: LOCAL });
+export const dismissJob = (id: string) => request<{ ok: true }>(`/api/jobs?${q({ id })}`, { method: "DELETE", headers: LOCAL });
 export const fillPromo = (cd: string, price: number) => request<PromoResponse>(`/api/promo?${q({ prod_cd: cd, price })}`, { method: "POST", headers: LOCAL });
 const thumbUrl = (cd: string) => `/api/thumb?${q({ prod_cd: cd })}`;
 

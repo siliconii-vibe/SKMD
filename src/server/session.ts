@@ -1,12 +1,13 @@
 import "server-only";
-// 사용자 세션: 무작위 sid(httpOnly · SameSite=Lax 쿠키) ↔ 그 사용자 전용 Aside 브라우저 공간(슬롯). spec 5-2.
-// 사용자 비밀번호·사이트 쿠키는 저장하지 않는다. 디스크에 남기는 것은 sid 의 해시, 슬롯 번호, 화면용 아이디 표시뿐이다.
+// 사용자 세션: 무작위 sid(httpOnly · SameSite=Lax 쿠키) ↔ 그 사용자의 로그인 세션(암호화 저장소). spec 5-2.
+// 사용자 비밀번호는 저장하지 않는다. 디스크에는 sid 의 해시와 암호화한 로그인 세션(.data/state)만 남는다.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { cookies } from "next/headers";
 import { env } from "./env";
-import { slotDefs } from "./slots";
+import { asideSpace } from "./slots";
+import { deleteState } from "./session-store";
 import type { Space } from "./aside";
 
 export type Site = "cms" | "sk";
@@ -15,21 +16,24 @@ export type SiteLogin = { state: SiteState; user?: string | undefined; at: numbe
 
 export type Session = {
   hash: string;
-  slotId: string | null;
-  users: { cms?: string | undefined; sk?: string | undefined }; // 로그인할 때 입력한 아이디(화면 표시용). 비밀번호는 저장하지 않는다.
+  users: { cms?: string | undefined; sk?: string | undefined }; // 화면 표시용 계정 표시(알 수 있을 때만)
   lastUsed: number;
   created: number;
 };
 
+type PendingLogin = { startedAt: number };
+type Handoff = { method: "cookie"; ok: boolean; note: string; at: number };
+
+/** 사용자(세션)별 상태. 로그인 세션은 암호화 저장소(session-store)에 있고 여기에는 상태만 둔다. */
 export type Slot = {
-  space: Space;
-  owner: string | null; // 세션 해시
-  /** 마지막으로 확인한 사이트별 로그인 상태(15초 보관) */
+  key: string; // 세션 해시 — 암호화 저장소 파일 이름·작업 소유자 구분
+  space: Space; // 모든 사용자가 같은 Aside 공간을 쓴다
   login: { cms: SiteLogin; sk: SiteLogin };
-  /** 이전 사용자의 로그인이 남은 것으로 보여 배정하지 않는 슬롯 */
-  dirty: boolean;
-  /** 사용자가 로그인하는 중인 탭(사이트별) */
-  pending: { cms?: { id: string; startedAt: number }; sk?: { id: string; startedAt: number } };
+  pending: { cms?: PendingLogin; sk?: PendingLogin };
+  /** Aside 로 세션을 옮겨 쓸 수 있는지 시험한 결과(사이트별) — 쿠키 값은 담지 않는다 */
+  handoff: { cms?: Handoff; sk?: Handoff };
+  /** 저장한 세션으로 서버가 직접 HTTP 요청이 되는지 점검한 결과 */
+  http: { cms?: { ok: boolean; note: string }; sk?: { ok: boolean; note: string } };
 };
 
 const SID_COOKIE = "bm_sid";
@@ -56,13 +60,8 @@ function secretKey(): Buffer {
 const emptyLogin = (): SiteLogin => ({ state: "check", at: 0 });
 
 function store(): Store {
-  if (!g.__bmStore) {
-    g.__bmStore = { sessions: new Map(), slots: new Map(), secret: secretKey(), loaded: false };
-  }
+  if (!g.__bmStore) g.__bmStore = { sessions: new Map(), slots: new Map(), secret: secretKey(), loaded: false };
   const st = g.__bmStore;
-  for (const d of slotDefs()) {
-    if (!st.slots.has(d.id)) st.slots.set(d.id, { space: d, owner: null, login: { cms: emptyLogin(), sk: emptyLogin() }, dirty: false, pending: {} });
-  }
   if (!st.loaded) { st.loaded = true; load(st); }
   return st;
 }
@@ -73,11 +72,8 @@ function load(st: Store): void {
   try {
     const raw = JSON.parse(fs.readFileSync(dataFile(), "utf8")) as { sessions?: Session[] };
     for (const s of raw.sessions ?? []) {
-      if (!s || typeof s.hash !== "string" || Date.now() - s.lastUsed > env.idleMs) continue;
-      const slot = s.slotId ? st.slots.get(s.slotId) : undefined;
-      if (s.slotId && (!slot || slot.owner)) continue;
+      if (!s || typeof s.hash !== "string" || Date.now() - s.lastUsed > env.idleMs) { if (s?.hash) deleteState(s.hash); continue; }
       st.sessions.set(s.hash, s);
-      if (slot) slot.owner = s.hash;
     }
   } catch { /* 처음 실행 */ }
 }
@@ -107,38 +103,24 @@ export async function ensureSession(): Promise<Session> {
   const found = await findSession();
   if (found) return found;
   const sid = crypto.randomBytes(32).toString("base64url");
-  const s: Session = { hash: hashSid(sid), slotId: null, users: {}, lastUsed: Date.now(), created: Date.now() };
+  const s: Session = { hash: hashSid(sid), users: {}, lastUsed: Date.now(), created: Date.now() };
   store().sessions.set(s.hash, s);
   (await cookies()).set(SID_COOKIE, sid, { httpOnly: true, sameSite: "lax", path: "/", secure: false, maxAge: Math.floor(env.idleMs / 1000) });
   persist();
   return s;
 }
 
-function getSlot(id: string | null): Slot | undefined {
-  return id ? store().slots.get(id) : undefined;
-}
-
-export function allSlots(): Slot[] {
-  return [...store().slots.values()];
-}
-
-export function slotOf(s: Session): Slot | undefined {
-  return env.devOperator ? store().slots.get("operator") : getSlot(s.slotId);
-}
-
-export function bindSlot(s: Session, slot: Slot): void {
-  slot.owner = s.hash;
-  s.slotId = slot.space.id;
-  slot.login = { cms: emptyLogin(), sk: emptyLogin() };
-  persist();
-}
-
-export function releaseSlot(s: Session, dirty: boolean): void {
-  const slot = getSlot(s.slotId);
-  if (slot && slot.owner === s.hash) { slot.owner = null; slot.dirty = dirty; slot.pending = {}; slot.login = { cms: emptyLogin(), sk: emptyLogin() }; }
-  s.slotId = null;
-  s.users = {};
-  persist();
+/** 이 세션의 상태. 개발 모드(운영자 세션)는 모든 접속이 하나를 공유한다. */
+export function slotOf(s: Session): Slot {
+  const st = store();
+  const key = env.devOperator ? "operator" : s.hash;
+  let slot = st.slots.get(key);
+  if (!slot) {
+    slot = { key, space: asideSpace(), login: { cms: emptyLogin(), sk: emptyLogin() }, pending: {}, handoff: {}, http: {} };
+    if (env.devOperator) slot.space = { id: "operator", incognito: false };
+    st.slots.set(key, slot);
+  }
+  return slot;
 }
 
 export function freshLogin(l: SiteLogin): boolean {
@@ -150,18 +132,19 @@ export function setLogin(slot: Slot, site: Site, state: SiteState, user?: string
 }
 
 function dropSession(s: Session): void {
-  store().sessions.delete(s.hash);
+  const st = store();
+  st.sessions.delete(s.hash);
+  st.slots.delete(s.hash);
+  deleteState(s.hash);
   persist();
 }
 
-/** 8시간(기본) 동안 쓰이지 않은 세션을 정리한다. 실제 로그아웃은 onIdle 이 맡는다. */
-export function startIdleCleaner(onIdle: (s: Session, slot: Slot | undefined) => Promise<void>): void {
+/** 8시간(기본) 동안 쓰이지 않은 세션과 저장된 로그인 세션을 지운다. */
+export function startIdleCleaner(): void {
   const st = store();
   if (st.cleaner) return;
   st.cleaner = setInterval(() => {
-    for (const s of [...st.sessions.values()]) {
-      if (Date.now() - s.lastUsed > env.idleMs) void onIdle(s, getSlot(s.slotId)).finally(() => dropSession(s));
-    }
+    for (const s of [...st.sessions.values()]) if (Date.now() - s.lastUsed > env.idleMs) dropSession(s);
   }, 5 * 60_000);
   st.cleaner.unref?.();
 }

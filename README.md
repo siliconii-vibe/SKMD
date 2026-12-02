@@ -18,22 +18,35 @@ CMS 세트상품을 읽어 스타일코리안 어드민에 번들을 등록하�
 1. Aside 앱을 시작 프로그램에 등록하고 로그인 상태 유지로 한 번 로그인해 둡니다.
 2. `start.cmd` 를 로그온 시 자동 실행에 등록합니다(예전 `start-share.cmd` 등록이 있으면 교체). 절전 방지 설정도 서버 PC에서 직접 합니다.
 3. ngrok·cloudflared 가 켜져 있거나 자동 실행에 등록돼 있으면 끄고 등록을 지웁니다.
-4. 사용자별 브라우저 공간: Aside 앱에서 프로필을 미리 만들고(예: 사용자 슬롯 1~5) `.env.local` 의 `ASIDE_SLOTS` 에 프로필 ID를 적습니다(`aside host profiles`로 확인).
+4. 작업용 Aside 공간은 하나입니다. 프로필 ID를 고르려면 `.env.local` 의 `ASIDE_PROFILE`(`aside host profiles`로 확인), 기본은 계정의 첫 프로필의 incognito 창입니다. 로그인 창은 서버 PC에 설치된 Chrome으로 열립니다(`playwright-core`, 브라우저는 따로 받지 않음).
 
-## 로그인 방식
-| 항목 | 누구 계정 | 어디서 |
+## 구조 한눈에
+- **로그인만 Playwright**(설치된 Chrome 창)로 한다. 사용자가 상단바의 "로그인 필요" 칩을 누르면 Chrome 창이 열리고, 그 창에서 직접 로그인(2차 인증 포함)한다. 우리 시스템은 비밀번호를 받지 않는다.
+- 로그인되면 세션(쿠키)을 **사용자별로 암호화해 저장**한다(`.data/state`, AES-256-GCM, 키는 `.env.local`의 `SESSION_ENC_KEY` 또는 `.data/session.key`, 둘 다 커밋 금지). 로그아웃·8시간 미사용이면 지운다. 쿠키 값은 로그에 남기지 않는다.
+- **Aside는 서버 관리자 한 명만 로그인**해 둔다(서버가 켜져 있는 동안, 1분마다 상태 확인). 사용자별 Aside 프로필·슬롯은 없고, 작업용 Aside 브라우저 공간은 **하나**다. 여러 사용자가 동시에 로그인해 있을 수 있다(세션은 우리 저장소에 있다).
+- 조회·시험 입력·등록은 **백그라운드 작업**으로 서버 대기열(한 번에 한 건)에서 돈다. 상단바의 "작업 n건 진행 중" 칩에서 단계·경과·결과를 보고, 끝나면 토스트(탭이 가려져 있으면 브라우저 알림)로 알려 준다. 작업 결과는 세션별로 `.data/jobs.json`에 남아 새로고침해도 사라지지 않는다.
+
+### Aside 작업의 사용자 세션 교체 (swap)
+Aside 공간이 하나뿐이라, **Aside 페이지가 필요한 작업**은 직렬 대기열에서 이렇게 돈다: ① 그 사이트의 Aside 쿠키 삭제 → ② 작업 소유자의 저장된 세션을 넣음 → ③ Aside에서 로그인 확인 → ④ 작업 → ⑤ 다시 삭제(규칙은 `src/server/swap-core.ts`, 가짜 Aside로 시험: `swap-core.test.ts`). 한 번에 한 작업만 돌기 때문에 사용자끼리 세션이 섞이지 않는다.
+- Aside `repl`에는 `addCookies`/`cdp`가 없어 페이지 안의 `document.cookie`로만 심고 지운다. **httpOnly 쿠키는 옮길 수도, 지울 수도 없다.** 그런 사이트는 사용자별 Aside 작업이 불가능해 `HANDOFF_FAILED`로 멈추고(관리자 세션으로 몰래 대체하지 않음), 지워지지 않는 로그인이 남으면 `SPACE_DIRTY`로 이후 작업을 막는다.
+- 로그인 직후 자동으로 "옮겼다 지우기" 시험을 해서 결과를 상단바 칩 팝오버에 보여 준다(Aside 작업 가능/불가).
+
+### 엔드포인트별 방식 (HTTP 저장 세션 vs Aside 페이지)
+| 대상 | 방식 | 실제 로그인으로 확인 |
 |---|---|---|
-| Aside | 서버 PC 운영자 | 서버 PC에서 한 번(앱이 유지). 서버가 시작할 때와 1분마다 상태를 확인하고, 꺼지면 다시 실행을 1회 시도합니다. 안 되면 모든 작업 버튼을 잠그고 화면 위에 안내합니다. |
-| CMS | **접속한 사용자 본인** | 상단바의 CMS 칩("로그인 필요")을 누른다 |
-| 스타일코리안 어드민 | **접속한 사용자 본인** | 상단바의 스타일코리안 칩("로그인 필요")을 누른다 |
+| CMS 상품구성 `/Sys/GetList` (USP_PROD R07) | HTTP 저장 세션 우선, 응답이 JSON이 아니면 Aside 페이지로 대체 | 미확인 |
+| CMS 상품명 `/ProdProcess/List` (prod_cd 정확 일치) | HTTP 우선, 대체 있음 | 미확인 |
+| CMS 공급가 계산용 구성품 목록(`/Sys/GetList`) | HTTP 우선, 대체 있음 | 미확인 |
+| CMS 목록 스캔(`/ProdProcess/List` 전체), 상세 화면, 세트 여부 확인 | Aside 페이지 (`gfnGetFlagName` 등 화면 함수 필요) | 미확인 |
+| CMS 재고·판매·평균단가 (`/ImsReport/*`, `apiHelper`) | Aside 페이지 (화면의 API 헬퍼·토큰 필요) | 미확인 |
+| 스타일코리안 상품 검색·읽기·목록·브랜드 | Aside 페이지 (화면이 그려낸 표를 읽음) | 미확인 |
+| 스타일코리안 상품 등록 폼(TipTap 에디터·이미지 업로드) | Aside 페이지 (렌더링 필요) | 미확인 |
+| 로그인 유효성 확인 | CMS: HTTP JSON, 스타일코리안: HTTP HTML | 미확인 |
 
-- **우리 시스템은 비밀번호를 받지 않습니다.** CMS·스타일코리안은 2차 인증이 있어, 상단바에서 "로그인 필요" 칩을 누르면(별도 로그인 버튼 없음) 서버가 그 사용자의 브라우저 공간(슬롯)에 로그인 화면 탭을 눈에 보이게 열고 맨 앞으로 가져옵니다. 사용자는 그 창에서 직접 로그인(2차 인증 포함)합니다.
-- 화면은 3초마다(최대 5분) 로그인 여부를 확인합니다. 로그인되면 서버가 기존 로그인 판별로 한 번 더 확인한 뒤 로그인 탭을 닫고 "로그인됨"으로 기록합니다. [취소]·5분 초과·창 닫힘이면 탭을 닫고 이유를 토스트로 알립니다.
-- 로그인된 칩을 누르면 팝오버(로그아웃 버튼 포함)가 열립니다. 서버·CMS·스타일코리안 칩의 팝오버에는 마지막 확인 시각과 상태 설명이 팝오버로 나옵니다(좁은 화면은 요약 아이콘 하나로 바뀝니다).
-- 계정 정보(이름·아이디)는 로그인된 화면에서 읽는 위치를 확인하지 못해 읽지 않습니다. 지금은 "로그인됨"만 기록하며, 등록자 기본값은 비어 있습니다(화면에서 고릅니다).
-- 로그인 화면을 사람에게 보여 주는 단계는 `src/server/present-login.ts`의 `presentLogin()` 한 곳에 모아 두었습니다. 지금은 서버 PC의 Aside 탭을 여는 자리표시 구현이며, 최종 사용자가 Aside 없이 쓰는 경우에 맞춰 교체될 수 있습니다. 현재 구현에서 창을 앞으로 가져오는 방법: 탭의 `bringToFront()`로 탭을 활성화하고, 맥은 `open -a Aside`로 앱 창을 올립니다. **윈도우**는 `.env.local`의 `ASIDE_EXE`(Aside.exe 전체 경로)를 다시 실행해 기존 창을 앞으로 가져오는 방식입니다(서버 PC에서 확인 필요).
-- 모든 API는 실행 전에 서버가 필요한 로그인을 다시 확인하고, 안 돼 있으면 `CMS_LOGIN_REQUIRED` / `SK_LOGIN_REQUIRED` 로 거절합니다. 접속하면 무작위 `sid`(httpOnly·SameSite=Lax 쿠키)가 발급되고, 로그인을 시작하는 순간 그 사용자 전용 슬롯에 연결됩니다. 로그아웃하거나 8시간 쓰지 않으면 공간을 반납하며 사이트를 로그아웃합니다.
-- 프로필이 하나뿐인 PC는 그 프로필의 incognito 창 하나(슬롯 1개)로 동작하고, 동시에 한 사용자만 쓸 수 있습니다. incognito 창이 없으면 서버가 한 번 열어 봅니다.
+HTTP 방식은 요청 헤더(`X-Requested-With`, `Accept`, 쿠키)를 기존 화면의 jQuery ajax와 같게 보내고, 응답이 JSON 스키마에 맞지 않으면 자동으로 Aside 방식으로 대체하므로 결과는 이전과 같다. 로그인 후 `scripts/probe-session.ts`가 위 "미확인"을 실제로 확인해 준다.
+
+### 로그인 시험 한 번으로 확인하기
+`npx tsx --conditions react-server scripts/probe-session.ts both` — 열리는 Chrome 창에서 CMS, 이어서 스타일코리안에 로그인하면 쿠키 이름·도메인·httpOnly/secure 여부(값 제외), 이동 경로(호스트·경로·쿼리 이름만), 토큰처럼 보이는 쿼리 이름, 저장 세션으로 서버 HTTP 요청이 되는지, Aside로 세션을 옮겼다 지우는 시험 결과, 계정 이름이 보이는 위치 후보를 출력한다. 앱에서는 칩을 눌러 로그인하면 같은 일이 자동으로 일어난다.
 
 ### 로그인 화면 조사 결과 (로그아웃 상태에서 열어서 확인)
 - CMS: `cms.siliconii.com` 에 로그인 없이 들어가면 `auth.siliconii.com` 로 이동합니다. 입력칸 `uid`, `pwd`, 버튼 `#login`. 로그인 여부는 CMS 주소로 들어갔을 때 로그인 화면으로 튕기는지로 판별합니다.
@@ -47,7 +60,7 @@ CMS 세트상품을 읽어 스타일코리안 어드민에 번들을 등록하�
 ## 폴더 구조
 ```
 src/app/         화면(App Router) + api/ (Route Handlers)
-src/server/      서버 전용: aside.ts(aside mcp + MCP SDK) session.ts slots.ts login.ts health.ts cms.ts sk.ts thumb.ts bundle.ts setjob.ts guard.ts
+src/server/      서버 전용: aside.ts(aside mcp + MCP SDK) swap*.ts(사용자 세션 교체) pw-login.ts(Playwright 로그인) session*.ts http-session.ts jobs.ts login.ts health.ts cms.ts sk.ts thumb.ts bundle.ts setjob.ts guard.ts
 src/shared/      화면·서버 공용 타입·오류 문구·순수 규칙(rules/, vitest 시험)
 src/components/  ui/ shell/ 와 화면별 컴포넌트
 src/lib/api.ts   브라우저에서 서버를 부르는 함수

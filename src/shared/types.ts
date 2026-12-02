@@ -104,3 +104,10 @@ export type BundleResponse = {
 
 export type PromoResponse = { id: string; before: string; after: string; saved: false };
 export type BrandsResponse = { rows: { nm: string }[] };
+
+/** 백그라운드 작업(번들 시험 입력·등록) 1건 */
+export type JobView = {
+  id: string; kind: "bundle"; cd: string; submit: boolean;
+  state: "running" | "done" | "error"; phase: string; startedAt: number; endedAt: number | null;
+  summary: string | null; error: { code: ErrorCode | "INTERRUPTED"; message: string } | null; result: BundleResponse | null;
+};

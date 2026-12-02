@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { DataTable, type Col } from "@/components/ui/data-table";
 import { Modal } from "@/components/ui/dialog";
 import { EmptyState, SkeletonBlock } from "@/components/ui/misc";
-import { useBundleRunner } from "@/components/bundle-runner";
+import { useBundleRunner } from "@/components/jobs-provider";
 import { useSession } from "@/components/session-provider";
 import { useToast } from "@/components/ui/toast";
 import { getCmps } from "@/lib/api";

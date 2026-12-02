@@ -2,7 +2,8 @@
   "entry": [
     "src/app/**/{page,layout,route}.{ts,tsx}",
     "src/**/*.test.ts",
-    "src/server/server-only-stub.ts"
+    "src/server/server-only-stub.ts",
+    "scripts/*.ts"
   ],
   "ignore": [],
   "ignoreDependencies": [

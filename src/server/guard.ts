@@ -7,7 +7,7 @@ import { isFail, queueLength, type Fail, type Space } from "./aside";
 import { checkLogin } from "./login";
 import { ensureSession, freshLogin, setLogin, slotOf, startIdleCleaner, type Session, type Site, type Slot } from "./session";
 import { errorMessage, httpStatusFor, type ErrorCode } from "@/shared/errors";
-import { releaseIdle } from "./lifecycle";
+import { inJob } from "./swap";
 
 export type Ctx = { session: Session; slot: Slot; space: Space; key: string };
 
@@ -31,21 +31,20 @@ const LOGIN_CODE: Record<Site, ErrorCode> = { cms: "CMS_LOGIN_REQUIRED", sk: "SK
 /** Aside 상태 확인 (시작 시·1분마다 감시 중인 값). 아직 한 번도 안 봤으면 지금 본다. */
 export async function asideGate(): Promise<Fail | null> {
   ensureHealthMonitor();
-  startIdleCleaner(releaseIdle);
+  startIdleCleaner();
   let h = getHealth();
   if (h.checkedAt === 0) h = await refreshHealth();
   return h.ok ? null : fail(h.code ?? "ASIDE_DOWN", h.detail);
 }
 
-async function sessionCtx(): Promise<{ ctx: Ctx } | { fail: Fail }> {
+export async function sessionCtx(): Promise<{ ctx: Ctx }> {
   const session = await ensureSession();
   const slot = slotOf(session);
-  if (!slot) return { fail: fail("CMS_LOGIN_REQUIRED") };
   return { ctx: { session, slot, space: slot.space, key: session.hash } };
 }
 
 /** 필요한 사이트 로그인을 확인한다. 15초 안에 확인했거나 작업이 성공한 적이 있으면 다시 열지 않는다. */
-async function requireLogin(slot: Slot, needs: Site[]): Promise<Fail | null> {
+export async function requireLogin(slot: Slot, needs: Site[]): Promise<Fail | null> {
   const stale = needs.filter((s) => !freshLogin(slot.login[s]));
   if (stale.length) {
     const f = await checkLogin(slot, stale);
@@ -63,15 +62,12 @@ export async function runGuarded<T>(req: Request, opts: RouteOpts, run: (ctx: Ct
   const down = await asideGate();
   if (down) return jsonResponse(down);
   const s = await sessionCtx();
-  if ("fail" in s) {
-    const needs = opts.needs[0];
-    return jsonResponse(fail(needs ? LOGIN_CODE[needs] : "CMS_LOGIN_REQUIRED"));
-  }
   const gate = await requireLogin(s.ctx.slot, opts.needs);
   if (gate) return jsonResponse(gate);
   let r: T | Fail;
   try {
-    r = await run(s.ctx);
+    // Aside 가 필요한 작업은 직렬 대기열에서 한 건씩, 첫 Aside 호출 직전에 이 사용자의 세션을 넣고 끝나면 지운다(swap)
+    r = await inJob(s.ctx.slot, opts.needs, () => run(s.ctx));
   } catch (e) {
     console.error(errorMessage("BROWSER"), e instanceof Error ? e.message : e);
     r = fail("BROWSER");

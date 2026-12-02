@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Badge, type Tone } from "@/components/ui/misc";
 import { useSession } from "@/components/session-provider";
 import { useMedia } from "@/hooks/use-media";
+import { JobsChip } from "@/components/shell/jobs-chip";
 import { ERR, type ErrorCode } from "@/shared/errors";
 import { cn } from "@/lib/utils";
 
@@ -29,7 +30,11 @@ function useRows() {
     if (waiting[k]) return { tone: "info", word: "로그인 중", detail: "열린 Aside 창에서 로그인을 마치면 자동으로 확인합니다(최대 5분)." };
     const st = status[k];
     const user = k === "cms" ? status.cmsUser : status.skUser;
-    if (st === "ok") return { tone: "success", word: "로그인됨", detail: user ? `${user} 계정으로 로그인됨` : "로그인됨 (계정 정보는 읽지 않습니다)" };
+    if (st === "ok") {
+      const h = status.handoff?.[k], ht = status.http?.[k];
+      const parts = [user ? `${user} 계정으로 로그인됨` : "로그인됨 (계정 정보는 읽지 않습니다)", ht ? `서버 요청: ${ht.ok ? "가능" : "불가"}` : "", h ? `Aside 작업: ${h.ok ? "가능" : "불가 — " + h.note}` : ""].filter(Boolean);
+      return { tone: h && !h.ok ? "warning" : "success", word: h && !h.ok ? "로그인됨(Aside 불가)" : "로그인됨", detail: parts.join(" · ") };
+    }
     if (st === "error") return { tone: "warning", word: "확인 못 함", detail: "로그인 상태를 확인하지 못했습니다. 다시 확인해 주세요." };
     return { tone: "danger", word: "로그인 필요", detail: "본인 계정으로 로그인해야 조회·등록할 수 있습니다." };
   };
@@ -119,9 +124,10 @@ function Compact() {
 
 export function HeaderStatus() {
   const narrow = useMedia("(max-width: 1023.98px)");
-  if (narrow) return <Compact />;
+  if (narrow) return <span className="inline-flex items-center gap-2"><JobsChip compact /><Compact /></span>;
   return (
     <div className="flex items-center gap-3" aria-label="서버·로그인 상태">
+      <JobsChip />
       <Chip k="aside" />
       <Chip k="cms" />
       <Chip k="sk" />

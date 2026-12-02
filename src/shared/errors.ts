@@ -3,8 +3,8 @@ const ERROR_CODES = [
   "TIMEOUT", "BROWSER", "ASIDE_FAILED", "ASIDE_ERROR", "QUEUE_FULL", "NOT_FOUND", "CMS_ERROR", "BUSY",
   "CMPS_NONE", "CMPS_QTY", "THUMB", "SK_DUP", "SK_FILL", "SK_SOURCE", "SK_UNCONFIRMED", "SK_NONE", "SK_MANY", "SK_TIMEOUT",
   "CMS_LOGIN_REQUIRED", "SK_LOGIN_REQUIRED", "LOGIN_FAILED", "LOGIN_MANUAL", "ASIDE_DOWN", "ASIDE_LOGIN_REQUIRED",
-  // 이 이식에서 더한 코드 (사용자별 브라우저 공간·잘못된 요청)
-  "SLOT_FULL", "SLOT_DIRTY", "LOGOUT_FAILED", "BAD_REQUEST", "FORBIDDEN",
+  // 이 이식에서 더한 코드 (사용자 세션 인계·잘못된 요청)
+  "HANDOFF_FAILED", "SPACE_DIRTY", "BAD_REQUEST", "FORBIDDEN",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -34,9 +34,8 @@ export const ERR: Record<ErrorCode, string> = {
   LOGIN_MANUAL: "브라우저 창에서 직접 로그인해 주세요.",
   ASIDE_DOWN: "서버 PC의 Aside가 꺼져 있습니다. 서버 PC 운영자에게 알려 주세요.",
   ASIDE_LOGIN_REQUIRED: "서버 PC Aside 로그인이 필요합니다. 서버 PC 운영자에게 알려 주세요.",
-  SLOT_FULL: "지금 사용할 수 있는 브라우저 공간이 없습니다. 다른 사용자가 로그아웃한 뒤 다시 시도해 주세요.",
-  SLOT_DIRTY: "이 브라우저 공간에 이전 사용자의 로그인이 남아 있어 배정하지 않았습니다. 서버 PC 운영자에게 알려 주세요.",
-  LOGOUT_FAILED: "로그아웃을 확인하지 못했습니다. 서버 PC 운영자에게 알려 주세요.",
+  HANDOFF_FAILED: "이 사이트의 사용자 로그인 세션을 서버 PC의 Aside로 옮기지 못해 이 작업을 할 수 없습니다. 다시 로그인하거나 서버 PC 운영자에게 알려 주세요.",
+  SPACE_DIRTY: "서버 PC의 Aside에 이전 작업의 로그인이 남아 있어 안전을 위해 작업을 멈췄습니다. 서버 PC 운영자에게 알려 주세요.",
   BAD_REQUEST: "요청이 올바르지 않습니다.",
   FORBIDDEN: "허용되지 않은 요청입니다.",
 };
@@ -51,15 +50,16 @@ export function errorMessage(code: string | undefined, detail?: string): string 
   return base + (detail ? ` (${detail})` : "");
 }
 
-/** HTTP 상태: 로그인 계열 401, NOT_FOUND 404, QUEUE_FULL·SLOT_FULL 429, 그 밖 502 */
+/** HTTP 상태: 로그인 계열 401, NOT_FOUND 404, QUEUE_FULL 429, 그 밖 502 */
 export function httpStatusFor(code: ErrorCode): number {
   switch (code) {
     case "CMS_LOGIN_REQUIRED": case "SK_LOGIN_REQUIRED": case "LOGIN_MANUAL": case "LOGIN_FAILED": return 401;
     case "ASIDE_DOWN": case "ASIDE_LOGIN_REQUIRED": return 503;
     case "NOT_FOUND": return 404;
-    case "QUEUE_FULL": case "SLOT_FULL": return 429;
+    case "QUEUE_FULL": return 429;
     case "BAD_REQUEST": return 400;
-    case "FORBIDDEN": case "SLOT_DIRTY": return 403;
+    case "FORBIDDEN": return 403;
+    case "HANDOFF_FAILED": case "SPACE_DIRTY": return 409;
     default: return 502;
   }
 }

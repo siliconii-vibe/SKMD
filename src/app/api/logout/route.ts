@@ -12,6 +12,6 @@ export async function POST(req: Request) {
   if (site !== "cms" && site !== "sk") return jsonResponse(fail("BAD_REQUEST"));
   const down = await asideGate();
   if (down) return jsonResponse(down);
-  const r = await logout(await ensureSession(), site);
+  const r = logout(await ensureSession(), site);
   return r ? jsonResponse(r) : NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
 }

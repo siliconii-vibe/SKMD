@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("./slots", () => ({ slotDefs: () => [{ id: "slot1", incognito: true }] }));
+vi.mock("./slots", () => ({ asideSpace: () => ({ id: "aside", incognito: true }) }));
 const { checkAside } = await import("./health");
 
 const noWait = () => Promise.resolve();

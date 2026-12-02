@@ -3,7 +3,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { PackagePlus, RefreshCw, Search } from "lucide-react";
 import { Page, PageBar } from "@/components/shell/page-bar";
-import { BundleRunnerProvider, useBundleRunner } from "@/components/bundle-runner";
+import { useBundleRunner } from "@/components/jobs-provider";
 import { Button } from "@/components/ui/button";
 import { DataTable, type Col } from "@/components/ui/data-table";
 import { Select } from "@/components/ui/inputs";
@@ -72,7 +72,6 @@ function Inner() {
       <PageBar title="어드민 번들만들기" back={{ href: "/", label: "홈으로" }} facts={facts}
         description={<><b>CMS 세트상품</b>을 읽어 스타일코리안 어드민에 번들을 등록합니다. 등록자를 고르고 [불러오기]를 누르면 세트상품이 30개씩 표시됩니다. [번들등록]은 먼저 <b>시험 입력</b>(저장 안 함)을 하고, 확인창에서 [등록]을 눌러야 실제로 등록됩니다.</>} />
       <Page>
-        <BundleRunnerProvider lock={lockFor(["cms", "sk"])}>
           <Card className="mb-4">
             <div className="flex flex-wrap items-center gap-3 p-3">
               <label className="flex items-center gap-2 text-sm text-text-2">등록자로 조회
@@ -101,7 +100,6 @@ function Inner() {
                 </div>
               )}
           </Card>
-        </BundleRunnerProvider>
       </Page>
     </>
   );

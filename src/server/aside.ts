@@ -1,10 +1,11 @@
 import "server-only";
 // Aside 연결 (spec 4-1 방식 2): `aside mcp`(stdio MCP 서버)에 @modelcontextprotocol/sdk 클라이언트로 상시 연결한다.
-// 공식 Node SDK 는 없다(npm 확인). 슬롯(프로필·incognito)마다 연결 1개를 열어 두고 재사용하며, 끊기면 다음 호출에서 자동 재연결한다.
+// 공식 Node SDK 는 없다(npm 확인). Aside 공간(프로필·incognito)마다 연결 1개를 열어 두고 재사용하며, 끊기면 다음 호출에서 자동 재연결한다.
 // 나머지 코드는 runInTab() 한 함수만 쓴다. `exec`(AI 브라우징 에이전트)는 절대 호출하지 않는다 — repl·browser_profiles 만.
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { execFile } from "node:child_process";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { z } from "zod";
 import { env } from "./env";
 import type { ErrorCode } from "@/shared/errors";
@@ -14,6 +15,10 @@ import type { PageJob } from "./aside-types";
 /** 사용자 작업 공간: Aside 프로필(+incognito) 하나 */
 export type Space = { id: string; profileId?: string | undefined; incognito: boolean };
 export type Fail = { error: ErrorCode; detail?: string | undefined };
+
+/** 작업(inJob) 안에서 도는 Aside 호출은 대기열을 다시 거치지 않고, 첫 호출 직전에 사용자 세션을 Aside 공간에 넣는다(swap.ts) */
+export type JobScope = { ensure: () => Promise<Fail | null> };
+export const jobStore = new AsyncLocalStorage<JobScope>();
 
 const MARK = /@@RESULT@@([^\s@]*)@@END@@/g;
 const CALL_TIMEOUT = 130_000;
@@ -28,7 +33,7 @@ export function queueLength(): number {
   return Q.waiting + Q.running;
 }
 
-function enqueue<T>(job: () => Promise<T>): Promise<T | Fail> {
+export function enqueue<T>(job: () => Promise<T>): Promise<T | Fail> {
   if (Q.waiting >= QMAX) return Promise.resolve({ error: "QUEUE_FULL" as const });
   Q.waiting++;
   const p = Q.chain.then(async () => {
@@ -189,6 +194,12 @@ export async function runInTab<A, R, H = object>(o: RunOptions<A, R, H>): Promis
     }
     return v.data;
   };
+  const job = jobStore.getStore();
+  if (job) {
+    const f = await job.ensure();
+    if (f) return f;
+    return exec();
+  }
   return o.direct ? exec() : enqueue(exec);
 }
 
@@ -208,67 +219,4 @@ async function appendLog(line: string): Promise<void> {
 
 export function isFail(v: unknown): v is Fail {
   return !!v && typeof v === "object" && "error" in v && typeof (v as { error: unknown }).error === "string";
-}
-
-const loginTabSchema = z.object({ id: z.string() });
-
-/**
- * 사용자가 직접 로그인(2차 인증 포함)할 수 있게, 그 사용자 공간에 눈에 보이는 탭을 열고 맨 앞으로 가져온다.
- * 탭은 닫지 않고 남긴다(연결의 REPL 세션이 탭을 붙잡고 있다). 맥은 앱 창도 앞으로 올린다. 윈도우는 README 참고.
- */
-export async function openLoginTab(space: Space, url: string): Promise<{ id: string } | Fail> {
-  const code = `await (async () => { const t = await openTab(${JSON.stringify(url)}); try { await t.bringToFront(); } catch {} console.log('@@RESULT@@' + encodeURIComponent(JSON.stringify({ id: t.targetId })) + '@@END@@'); })();`;
-  const r = await enqueue(async () => {
-    try {
-      const res = await callRepl(space, code, "로그인 화면 열기");
-      const m = [...res.text.matchAll(MARK)].pop();
-      if (!m?.[1]) {
-        if (/incognito window/i.test(res.text)) { launchIncognito(); return { error: "ASIDE_DOWN" as const, detail: "incognito 창이 없어 새로 열었습니다. 다시 시도해 주세요." }; }
-        return { error: "ASIDE_FAILED" as const };
-      }
-      const v = loginTabSchema.safeParse(JSON.parse(decodeURIComponent(m[1])));
-      if (!v.success) return { error: "ASIDE_ERROR" as const };
-      activateAside();
-      return v.data;
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      if (/incognito window/i.test(msg)) { launchIncognito(); return { error: "ASIDE_DOWN" as const, detail: "incognito 창이 없어 새로 열었습니다. 다시 시도해 주세요." }; }
-      return { error: "ASIDE_FAILED" as const, detail: msg.slice(0, 120) };
-    }
-  });
-  return r;
-}
-
-/** Aside 앱 창을 맨 앞으로 (맥: open -a, 윈도우: ASIDE_EXE 를 다시 실행하면 기존 창이 앞으로 온다) */
-function activateAside(): void {
-  if (process.platform === "darwin") execFile("open", ["-a", env.asideApp], () => undefined);
-  else if (process.platform === "win32" && process.env.ASIDE_EXE) execFile(process.env.ASIDE_EXE, [], () => undefined);
-}
-
-const pollSchema = z.object({ gone: z.boolean(), url: z.string(), text: z.string() });
-export type LoginTabInfo = { gone: boolean; url: string; text: string };
-
-/** 열어 둔 로그인 탭을 읽는다(새 탭을 열지 않아 사용자가 보던 화면을 빼앗지 않는다). close=true 이면 탭을 닫는다. */
-export async function inspectLoginTab(space: Space, id: string, close: boolean): Promise<LoginTabInfo | Fail> {
-  const code = `await (async () => {
-  let t = tabs.find((x) => x.targetId === ${JSON.stringify(id)});
-  if (!t) { try { t = await attachBrowserTab(${JSON.stringify(id)}); } catch {} }
-  let out = { gone: true, url: '', text: '' };
-  if (t) {
-    try { out = { gone: false, url: t.url(), text: await t.evaluate(() => (document.body ? document.body.innerText : '').slice(0, 400)) }; } catch {}
-    ${close ? "try { await closeTab(t); } catch {}" : ""}
-  }
-  console.log('@@RESULT@@' + encodeURIComponent(JSON.stringify(out)) + '@@END@@');
-})();`;
-  return enqueue(async () => {
-    try {
-      const res = await callRepl(space, code, "로그인 탭 확인");
-      const m = [...res.text.matchAll(MARK)].pop();
-      if (!m?.[1]) return { error: "ASIDE_FAILED" as const };
-      const v = pollSchema.safeParse(JSON.parse(decodeURIComponent(m[1])));
-      return v.success ? v.data : { error: "ASIDE_ERROR" as const };
-    } catch (e) {
-      return { error: "ASIDE_FAILED" as const, detail: (e instanceof Error ? e.message : String(e)).slice(0, 120) };
-    }
-  });
 }

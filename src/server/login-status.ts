@@ -13,9 +13,8 @@ export async function loginStatusResponse(): Promise<NextResponse> {
   const h = getHealth();
   const aside = { ok: h.ok, code: h.code ?? null, detail: h.detail ?? null, account: h.account ?? null };
   const slot = slotOf(session);
-  if (!slot || down) {
-    // 슬롯이 없으면(아직 로그인한 적 없음) 탭을 열지 않고 "로그인 필요"로 답한다
-    return NextResponse.json({ cms: slot ? "error" : "login", sk: slot ? "error" : "login", at: Date.now(), aside, hasSpace: !!slot }, { headers: { "Cache-Control": "no-store" } });
+  if (down) {
+    return NextResponse.json({ cms: "error", sk: "error", at: Date.now(), aside }, { headers: { "Cache-Control": "no-store" } });
   }
   if (!freshLogin(slot.login.cms) || !freshLogin(slot.login.sk)) {
     const f = await checkLogin(slot, ["cms", "sk"]);
@@ -23,7 +22,7 @@ export async function loginStatusResponse(): Promise<NextResponse> {
   }
   const { cms, sk } = slot.login;
   return NextResponse.json(
-    { cms: cms.state, sk: sk.state, cmsUser: cms.user ?? null, skUser: sk.user ?? null, at: Math.max(cms.at, sk.at), aside, hasSpace: true },
+    { cms: cms.state, sk: sk.state, cmsUser: cms.user ?? null, skUser: sk.user ?? null, handoff: { cms: slot.handoff.cms ?? null, sk: slot.handoff.sk ?? null }, http: { cms: slot.http.cms ?? null, sk: slot.http.sk ?? null }, at: Math.max(cms.at, sk.at), aside },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

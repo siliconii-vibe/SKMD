@@ -5,7 +5,7 @@ import "server-only";
 import { execFile } from "node:child_process";
 import { env } from "./env";
 import type { ErrorCode } from "@/shared/errors";
-import { slotDefs } from "./slots";
+import { asideSpace } from "./slots";
 
 export type Health = { ok: boolean; code?: ErrorCode; detail?: string; checkedAt: number; account?: string };
 
@@ -54,7 +54,7 @@ export async function checkAside(run: Runner = defaultRun, wait: (ms: number) =>
   const rows = pr.out.split("\n").map((l) => l.trim().split(/\t+| {2,}/)).filter((c) => c.length >= 2);
   const connected = new Set(rows.filter((c) => /connected/i.test(c[c.length - 1] ?? "") && !/disconnected|not connected/i.test(c[c.length - 1] ?? "")).map((c) => c[0] ?? ""));
   const first = rows.find((c) => c[0] && !/^PROFILE$/i.test(c[0]))?.[0];
-  for (const s of slotDefs()) {
+  for (const s of [asideSpace()]) {
     const id = s.profileId ?? first;
     if (id && !connected.has(id)) return { ok: false, code: "ASIDE_DOWN", detail: "작업용 프로필이 연결되지 않았습니다", checkedAt: now, ...(account ? { account } : {}) };
   }

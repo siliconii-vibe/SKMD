@@ -5,8 +5,9 @@ import { cn } from "@/lib/utils";
 
 // 5.13 토스트 — 우상단·상단바 바로 아래, 아래로 쌓이고 새 것이 맨 위. 모든 성공·실패는 토스트로 말한다.
 type ToastKind = "success" | "error" | "info";
-type Item = { id: number; kind: ToastKind; message: string; title?: string | undefined; ms: number };
-type Ctx = { toast: (message: string, kind?: ToastKind, o?: { title?: string; ms?: number }) => void };
+type Action = { label: string; href?: string; onClick?: () => void };
+type Item = { id: number; kind: ToastKind; message: string; title?: string | undefined; ms: number; action?: Action | undefined };
+type Ctx = { toast: (message: string, kind?: ToastKind, o?: { title?: string; ms?: number; action?: Action }) => void };
 
 const ToastCtx = React.createContext<Ctx>({ toast: () => undefined });
 export const useToast = (): Ctx => React.useContext(ToastCtx);
@@ -21,8 +22,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const remove = React.useCallback((id: number) => setItems((l) => l.filter((x) => x.id !== id)), []);
   const toast = React.useCallback<Ctx["toast"]>((message, kind = "success", o) => {
     const id = ++seq.current;
-    const ms = o?.ms ?? (kind === "success" ? 3800 : 7000);
-    setItems((l) => [{ id, kind, message, title: o?.title, ms }, ...l].slice(0, 8)); // 새 것이 맨 위
+    const ms = o?.ms ?? (o?.action ? 7000 : kind === "success" ? 3800 : 7000);
+    setItems((l) => [{ id, kind, message, title: o?.title, ms, action: o?.action }, ...l].slice(0, 8)); // 새 것이 맨 위
   }, []);
   const value = React.useMemo(() => ({ toast }), [toast]);
   return (
@@ -63,6 +64,9 @@ function ToastCard({ item, onClose }: { item: Item; onClose: () => void }) {
       <div className="min-w-0 flex-1 text-sm leading-[1.45]">
         {item.title && <div className="font-bold text-text">{item.title}</div>}
         <div className="text-text-2">{item.message}</div>
+        {item.action && (item.action.href
+          ? <a href={item.action.href} onClick={onClose} className="mt-1 inline-block text-xs font-semibold text-accent underline underline-offset-2">{item.action.label}</a>
+          : <button type="button" onClick={() => { item.action?.onClick?.(); onClose(); }} className="mt-1 block text-xs font-semibold text-accent underline underline-offset-2">{item.action.label}</button>)}
       </div>
       <button type="button" aria-label="알림 닫기" onClick={onClose} className="-m-1 rounded-tile p-1 text-muted hover:bg-row-hover hover:text-text">
         <X size={14} aria-hidden />

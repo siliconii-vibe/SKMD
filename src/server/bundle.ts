@@ -11,7 +11,8 @@ import { formatName, hasVolume, supplementName } from "@/shared/rules/format";
 import { sumCost } from "@/shared/rules/margin";
 import type { BundlePart, BundleResponse, MarginResponse } from "@/shared/types";
 
-export async function bundle(ctx: Ctx, cd: string, submit: boolean): Promise<BundleResponse | Fail> {
+export async function bundle(ctx: Ctx, cd: string, submit: boolean, onPhase: (p: string) => void = () => undefined): Promise<BundleResponse | Fail> {
+  onPhase("구성 확인 (CMS 상품구성)");
   const c = await C.cmps(ctx, cd);
   if (isFail(c)) return c;
   if (!c.rows.length) return { error: "CMPS_NONE" };
@@ -19,6 +20,7 @@ export async function bundle(ctx: Ctx, cd: string, submit: boolean): Promise<Bun
   if (isFail(dup)) return dup;
   if (dup.rows.length && submit) return { error: "SK_DUP" };
   const parts: BundlePart[] = [];
+  onPhase("구성품 읽기 (스타일코리안 어드민)");
   for (const r of c.rows) {
     const code = String(r.prod_cd).trim();
     const qty = Number(r.qty);
@@ -29,12 +31,14 @@ export async function bundle(ctx: Ctx, cd: string, submit: boolean): Promise<Bun
   }
   const d = build(cd, parts);
   if (d.linkError) return { error: "SK_SOURCE", detail: "구성상품 ID를 읽지 못했습니다: " + d.linkError };
+  onPhase("재고 산정 (CMS 가용재고·판매량)");
   // 재고: CMS SK-WH 가용재고와 최근 14일 판매량으로 보수적으로 산정 (스타일코리안 화면의 재고값은 쓰지 않는다)
   const ss = await C.stockSales(ctx, parts.map((p) => p.code));
   if (isFail(ss)) return ss;
   const st = stockCalc(parts, ss.data);
   d.stock = st.qty; d.sellable = st.cap; d.fields.it_stock_qty = st.qty; d.warn.push(...st.warn);
   if (d.fields.it_price === "" || d.fields.it_price !== d.fields.it_cust_price || !d.category || !d.brand || !d.fields.hs_code || !d.fields.hts_code) return { error: "SK_SOURCE", detail: d.warn.join(" ") };
+  onPhase("썸네일 만들기");
   let thumb: T.ThumbResult;
   try {
     thumb = await T.compose(ctx, parts.map((p) => ({ url: p.sk.thumb, qty: p.qty })));
@@ -55,6 +59,7 @@ export async function bundle(ctx: Ctx, cd: string, submit: boolean): Promise<Bun
     sku: cd, brand: d.brand, name: fname, weight: d.fields.s2_weight, measure: d.fields.s2_prod_measure, price: d.fields.it_price, cust: d.fields.it_cust_price,
     stock: d.stock, stockBy: st.by, sellable: d.sellable, category: d.category, warn: d.warn,
   };
+  onPhase(submit ? "스타일코리안 등록" : "스타일코리안 등록 화면에 입력");
   const r = await K.create(ctx, d, thumb.webp, submit);
   if (isFail(r)) return r;
   if (!submit) return { ...info, ...r };
