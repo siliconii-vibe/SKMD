@@ -1,0 +1,7 @@
+{
+  "name": "cms-bundle",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": { "start": "node server.js", "check": "node check.js" },
+  "dependencies": { "playwright-core": "1.55.0" }
+}

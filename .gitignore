@@ -1,0 +1,13 @@
+# 비밀번호·접속 코드가 들어 있는 설정 (이 PC에만)
+config.json
+.env*
+!.env.example
+# 로그·실패 화면
+logs/
+# 의존성·브라우저 프로필 (Playwright 되돌리기용, 이 PC에만)
+node_modules/
+profile/
+# 시험 이미지·백업
+*.webp
+*.png
+*_backup_*/
