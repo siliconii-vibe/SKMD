@@ -6,6 +6,7 @@ import { Menu, PanelLeftClose, PanelLeftOpen, TriangleAlert, X } from "lucide-re
 import { cn } from "@/lib/utils";
 import { NAV, TONE_TEXT } from "@/components/shell/nav";
 import { ProgressBar } from "@/components/shell/progress-bar";
+import { HeaderStatus } from "@/components/shell/header-status";
 import { ThemeToggle } from "@/components/shell/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/components/session-provider";
@@ -79,7 +80,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <header className="sticky top-0 z-(--z-topbar) flex h-(--topbar-h) items-center gap-4 border-b border-border bg-surface px-6 max-md:px-4">
         {mobile && <Button variant="ghost" size="icon" className="size-9" aria-label="메뉴 열기" aria-expanded={drawer} onClick={() => setDrawer(true)}><Menu size={18} aria-hidden /></Button>}
         <Logo />
-        <div className="ml-auto flex items-center gap-4"><ThemeToggle /></div>
+        <div className="ml-auto flex items-center gap-4"><HeaderStatus /><ThemeToggle /></div>
       </header>
       <div className="flex min-h-0 flex-1">
         {!mobile && (

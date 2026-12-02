@@ -1,34 +1,38 @@
 import "server-only";
-// POST /api/login/cms · /api/login/sk 공용 처리
+// 로그인 처리: 우리 시스템은 비밀번호를 받지 않는다. 사용자가 Aside 브라우저 탭에서 직접 로그인(2차 인증 포함)하고, 서버는 확인만 한다.
+//  POST /api/login/{cms|sk}        로그인 탭을 열어 맨 앞으로
+//  GET  /api/login/wait?site=      로그인 탭 확인(화면이 3초마다, 최대 5분)
+//  POST /api/login/cancel?site=    취소(탭 닫기)
 import { NextResponse } from "next/server";
-import { z } from "zod";
 import { asideGate, fail, jsonResponse } from "./guard";
 import { assignSlot } from "./lifecycle";
-import { loginSite } from "./login";
-import { ensureSession, persist, type Site } from "./session";
-import { isFail } from "./aside";
+import { beginLogin, cancelLogin, pollLogin } from "./login";
 import { env } from "./env";
+import { ensureSession, slotOf, type Site } from "./session";
 
-const body = z.object({ id: z.string().min(1).max(100), pw: z.string().min(1).max(200) });
+const noStore = { "Cache-Control": "no-store" };
+export const parseSite = (v: string | null): Site | null => (v === "cms" || v === "sk" ? v : null);
 
-/**
- * 비밀번호는 로그인에만 쓰고 바로 버린다. 메모리·파일·로그에 남기지 않는다(요청 본문은 기록하지 않는다).
- * 응답에는 화면에 표시할 사용자 표시(입력한 아이디)만 담는다.
- */
-export async function loginRoute(req: Request, site: Site): Promise<NextResponse> {
+export async function startRoute(req: Request, site: Site): Promise<NextResponse> {
   if (req.headers.get("x-local") !== "1") return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
   if (env.devOperator) return jsonResponse(fail("FORBIDDEN", "개발용 운영자 세션에서는 사용자 로그인을 쓰지 않습니다"));
-  let parsed: z.infer<typeof body>;
-  try { parsed = body.parse(await req.json()); } catch { return jsonResponse(fail("BAD_REQUEST")); }
   const down = await asideGate();
   if (down) return jsonResponse(down);
-  const session = await ensureSession();
-  const a = await assignSlot(session);
+  const a = await assignSlot(await ensureSession());
   if ("error" in a) return jsonResponse(a);
-  const r = await loginSite(a.slot, session.hash, site, parsed.id.trim(), parsed.pw);
-  parsed = { id: "", pw: "" }; // 비밀번호 참조를 버린다
-  if (isFail(r)) return jsonResponse(r);
-  session.users[site] = r.user;
-  persist();
-  return NextResponse.json({ ok: true, user: r.user }, { headers: { "Cache-Control": "no-store" } });
+  const r = await beginLogin(a.slot, site);
+  return jsonResponse(r);
+}
+
+export async function waitRoute(site: Site): Promise<NextResponse> {
+  const slot = slotOf(await ensureSession());
+  if (!slot) return NextResponse.json({ state: "none" }, { headers: noStore });
+  return jsonResponse(await pollLogin(slot, site));
+}
+
+export async function cancelRoute(req: Request, site: Site): Promise<NextResponse> {
+  if (req.headers.get("x-local") !== "1") return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
+  const slot = slotOf(await ensureSession());
+  if (slot) await cancelLogin(slot, site);
+  return NextResponse.json({ ok: true }, { headers: noStore });
 }

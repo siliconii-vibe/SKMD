@@ -56,10 +56,12 @@ export type LoginStatus = {
 
 export const getLoginStatus = () => request<LoginStatus>("/api/login/status");
 export const getConfig = () => request<{ registrant: string }>("/api/config");
-export const loginSite = (site: "cms" | "sk", id: string, pw: string) =>
-  request<{ ok: true; user: string }>(`/api/login/${site}`, { method: "POST", headers: { ...LOCAL, "Content-Type": "application/json" }, body: JSON.stringify({ id, pw }) });
 export const logoutSite = (site: "cms" | "sk") => request<{ ok: true }>(`/api/logout?${q({ site })}`, { method: "POST", headers: LOCAL });
-export const openLogin = (site: "cms" | "sk") => request<{ opened: true }>(`/api/openlogin?${q({ site })}`, { method: "POST", headers: LOCAL });
+/** 로그인 탭을 Aside 에 열어 맨 앞으로 가져온다. 비밀번호·2차 인증은 사용자가 그 탭에서 직접 한다. */
+export const startLogin = (site: "cms" | "sk") => request<{ started: true }>(`/api/login/${site}`, { method: "POST", headers: LOCAL });
+export type LoginWaitState = "waiting" | "ok" | "timeout" | "closed" | "none";
+export const pollLogin = (site: "cms" | "sk") => request<{ state: LoginWaitState }>(`/api/login/wait?${q({ site })}`);
+export const cancelLogin = (site: "cms" | "sk") => request<{ ok: true }>(`/api/login/cancel?${q({ site })}`, { method: "POST", headers: LOCAL });
 
 export const getProducts = (registrant: string, page: number, o: { refresh?: boolean; more?: boolean } = {}) =>
   request<ProductsResponse>(`/api/products?${q({ registrant, page, refresh: o.refresh, more: o.more })}`);

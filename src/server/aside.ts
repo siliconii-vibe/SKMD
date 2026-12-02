@@ -28,7 +28,7 @@ export function queueLength(): number {
   return Q.waiting + Q.running;
 }
 
-export function enqueue<T>(job: () => Promise<T>): Promise<T | Fail> {
+function enqueue<T>(job: () => Promise<T>): Promise<T | Fail> {
   if (Q.waiting >= QMAX) return Promise.resolve({ error: "QUEUE_FULL" as const });
   Q.waiting++;
   const p = Q.chain.then(async () => {
@@ -131,8 +131,6 @@ export type RunOptions<A, R, H> = {
   /** 페이지가 돌려준 값의 검증 스키마 */
   schema: z.ZodType<R>;
   title?: string;
-  /** 로그인 작업: 실패 화면 저장·출력 로그를 남기지 않는다 */
-  secret?: boolean;
   /** 대기열을 거치지 않는다 (이미 대기열 안에서 도는 작업용) */
   direct?: boolean;
 };
@@ -144,18 +142,12 @@ function helpersSource(h: unknown): string {
   return "{" + Object.entries(h).map(([k, v]) => `${JSON.stringify(k)}: ${String(v)}`).join(",\n") + "}";
 }
 
-function scrub(text: string, secrets: string[]): string {
-  let t = text;
-  for (const s of secrets) if (s.length >= 3) t = t.split(s).join("***");
-  return t;
-}
-
 /** 작업 한 개를 Aside 탭에서 실행한다. 탭은 작업마다 열고 finally 에서 닫는다. 결과는 zod 로 검증한다. */
 export async function runInTab<A, R, H = object>(o: RunOptions<A, R, H>): Promise<R | Fail> {
   const exec = async (): Promise<R | Fail> => {
     const argJson = encodeURIComponent(JSON.stringify(o.args ?? null));
     const logDir = JSON.stringify(env.logDir);
-    const shot = o.secret ? "" : `try { await fs.mkdir(${logDir}, { recursive: true }); await t.screenshot({ path: ${logDir} + '/fail-' + Date.now() + '.png' }); } catch {}`;
+    const shot = `try { await fs.mkdir(${logDir}, { recursive: true }); await t.screenshot({ path: ${logDir} + '/fail-' + Date.now() + '.png' }); } catch {}`;
     const code = `await (async () => {${prelude()}
   const A = JSON.parse(decodeURIComponent(${JSON.stringify(argJson)}));
   const H = ${helpersSource(o.helpers)};
@@ -166,21 +158,20 @@ export async function runInTab<A, R, H = object>(o: RunOptions<A, R, H>): Promis
   finally { if (t) { try { await closeTab(t); } catch {} } }
   console.log('@@RESULT@@' + encodeURIComponent(JSON.stringify(__out === undefined ? null : __out)) + '@@END@@');
 })();`;
-    const secrets = o.secret ? collectSecrets(o.args) : [];
     let res: { text: string; isError: boolean };
     try {
       res = await callRepl(o.space, code, o.title ?? "SKMD");
     } catch (e) {
-      const msg = scrub(e instanceof Error ? e.message : String(e), secrets);
+      const msg = e instanceof Error ? e.message : String(e);
       if (/incognito window/i.test(msg)) { launchIncognito(); return { error: "ASIDE_DOWN", detail: "incognito 창이 없어 새로 열었습니다. 다시 시도해 주세요." }; }
       await appendLog(`ASIDE_FAILED ${msg.replace(/\s+/g, " ").slice(0, 200)}`);
       return { error: "ASIDE_FAILED", detail: msg.slice(0, 120) };
     }
-    const text = scrub(res.text, secrets);
+    const text = res.text;
     const m = [...text.matchAll(MARK)].pop();
     if (!m || m[1] === undefined) {
       if (/incognito window/i.test(text)) { launchIncognito(); return { error: "ASIDE_DOWN", detail: "incognito 창이 없어 새로 열었습니다. 다시 시도해 주세요." }; }
-      const tail = o.secret ? "" : text.trim().slice(-200);
+      const tail = text.trim().slice(-200);
       await appendLog(`ASIDE_FAILED no-marker ${tail.replace(/\s+/g, " ")}`);
       return { error: "ASIDE_FAILED", detail: tail.slice(-120) };
     }
@@ -207,13 +198,6 @@ function normalizeCode(c: string): ErrorCode {
   return isErrorCode(c) ? c : "ASIDE_ERROR";
 }
 
-function collectSecrets(a: unknown): string[] {
-  if (!a || typeof a !== "object") return [];
-  const out: string[] = [];
-  for (const [k, v] of Object.entries(a)) if (typeof v === "string" && /^(pw|password|pwd)$/i.test(k)) out.push(v);
-  return out;
-}
-
 async function appendLog(line: string): Promise<void> {
   try {
     const fs = await import("node:fs/promises");
@@ -226,13 +210,65 @@ export function isFail(v: unknown): v is Fail {
   return !!v && typeof v === "object" && "error" in v && typeof (v as { error: unknown }).error === "string";
 }
 
-/** 이 서버가 연 탭을 그대로 두고 싶을 때(사용자가 직접 로그인): 탭을 닫지 않는다. */
-export async function openVisibleTab(space: Space, url: string): Promise<boolean> {
-  const code = `await (async () => { await openTab(${JSON.stringify(url)}); console.log('@@RESULT@@ok@@END@@'); })();`;
-  try {
-    const r = await callRepl(space, code, "로그인 화면 열기");
-    return /@@RESULT@@ok@@END@@/.test(r.text);
-  } catch {
-    return false;
+const loginTabSchema = z.object({ id: z.string() });
+
+/**
+ * 사용자가 직접 로그인(2차 인증 포함)할 수 있게, 그 사용자 공간에 눈에 보이는 탭을 열고 맨 앞으로 가져온다.
+ * 탭은 닫지 않고 남긴다(연결의 REPL 세션이 탭을 붙잡고 있다). 맥은 앱 창도 앞으로 올린다. 윈도우는 README 참고.
+ */
+export async function openLoginTab(space: Space, url: string): Promise<{ id: string } | Fail> {
+  const code = `await (async () => { const t = await openTab(${JSON.stringify(url)}); try { await t.bringToFront(); } catch {} console.log('@@RESULT@@' + encodeURIComponent(JSON.stringify({ id: t.targetId })) + '@@END@@'); })();`;
+  const r = await enqueue(async () => {
+    try {
+      const res = await callRepl(space, code, "로그인 화면 열기");
+      const m = [...res.text.matchAll(MARK)].pop();
+      if (!m?.[1]) {
+        if (/incognito window/i.test(res.text)) { launchIncognito(); return { error: "ASIDE_DOWN" as const, detail: "incognito 창이 없어 새로 열었습니다. 다시 시도해 주세요." }; }
+        return { error: "ASIDE_FAILED" as const };
+      }
+      const v = loginTabSchema.safeParse(JSON.parse(decodeURIComponent(m[1])));
+      if (!v.success) return { error: "ASIDE_ERROR" as const };
+      activateAside();
+      return v.data;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (/incognito window/i.test(msg)) { launchIncognito(); return { error: "ASIDE_DOWN" as const, detail: "incognito 창이 없어 새로 열었습니다. 다시 시도해 주세요." }; }
+      return { error: "ASIDE_FAILED" as const, detail: msg.slice(0, 120) };
+    }
+  });
+  return r;
+}
+
+/** Aside 앱 창을 맨 앞으로 (맥: open -a, 윈도우: ASIDE_EXE 를 다시 실행하면 기존 창이 앞으로 온다) */
+function activateAside(): void {
+  if (process.platform === "darwin") execFile("open", ["-a", env.asideApp], () => undefined);
+  else if (process.platform === "win32" && process.env.ASIDE_EXE) execFile(process.env.ASIDE_EXE, [], () => undefined);
+}
+
+const pollSchema = z.object({ gone: z.boolean(), url: z.string(), text: z.string() });
+export type LoginTabInfo = { gone: boolean; url: string; text: string };
+
+/** 열어 둔 로그인 탭을 읽는다(새 탭을 열지 않아 사용자가 보던 화면을 빼앗지 않는다). close=true 이면 탭을 닫는다. */
+export async function inspectLoginTab(space: Space, id: string, close: boolean): Promise<LoginTabInfo | Fail> {
+  const code = `await (async () => {
+  let t = tabs.find((x) => x.targetId === ${JSON.stringify(id)});
+  if (!t) { try { t = await attachBrowserTab(${JSON.stringify(id)}); } catch {} }
+  let out = { gone: true, url: '', text: '' };
+  if (t) {
+    try { out = { gone: false, url: t.url(), text: await t.evaluate(() => (document.body ? document.body.innerText : '').slice(0, 400)) }; } catch {}
+    ${close ? "try { await closeTab(t); } catch {}" : ""}
   }
+  console.log('@@RESULT@@' + encodeURIComponent(JSON.stringify(out)) + '@@END@@');
+})();`;
+  return enqueue(async () => {
+    try {
+      const res = await callRepl(space, code, "로그인 탭 확인");
+      const m = [...res.text.matchAll(MARK)].pop();
+      if (!m?.[1]) return { error: "ASIDE_FAILED" as const };
+      const v = pollSchema.safeParse(JSON.parse(decodeURIComponent(m[1])));
+      return v.success ? v.data : { error: "ASIDE_ERROR" as const };
+    } catch (e) {
+      return { error: "ASIDE_FAILED" as const, detail: (e instanceof Error ? e.message : String(e)).slice(0, 120) };
+    }
+  });
 }

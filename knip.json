@@ -1,7 +1,6 @@
 {
   "entry": [
     "src/app/**/{page,layout,route}.{ts,tsx}",
-    "scripts/*.ts",
     "src/**/*.test.ts",
     "src/server/server-only-stub.ts"
   ],

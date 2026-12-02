@@ -1,6 +1,5 @@
 "use client";
 import Link from "next/link";
-import { LoginChecklist } from "@/components/login-checklist";
 import { Badge, Card } from "@/components/ui/misc";
 import { Page } from "@/components/shell/page-bar";
 import { NAV, TONE_TEXT, type NavItem } from "@/components/shell/nav";
@@ -40,7 +39,6 @@ export function HomePage() {
       <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(240px,1fr))]">
         {NAV.filter((n) => n.href !== "/").map((n) => <HomeCard key={n.href} n={n} />)}
       </div>
-      <LoginChecklist />
     </Page>
   );
 }

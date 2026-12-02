@@ -28,6 +28,8 @@ export type Slot = {
   login: { cms: SiteLogin; sk: SiteLogin };
   /** 이전 사용자의 로그인이 남은 것으로 보여 배정하지 않는 슬롯 */
   dirty: boolean;
+  /** 사용자가 로그인하는 중인 탭(사이트별) */
+  pending: { cms?: { id: string; startedAt: number }; sk?: { id: string; startedAt: number } };
 };
 
 const SID_COOKIE = "bm_sid";
@@ -59,7 +61,7 @@ function store(): Store {
   }
   const st = g.__bmStore;
   for (const d of slotDefs()) {
-    if (!st.slots.has(d.id)) st.slots.set(d.id, { space: d, owner: null, login: { cms: emptyLogin(), sk: emptyLogin() }, dirty: false });
+    if (!st.slots.has(d.id)) st.slots.set(d.id, { space: d, owner: null, login: { cms: emptyLogin(), sk: emptyLogin() }, dirty: false, pending: {} });
   }
   if (!st.loaded) { st.loaded = true; load(st); }
   return st;
@@ -80,7 +82,7 @@ function load(st: Store): void {
   } catch { /* 처음 실행 */ }
 }
 
-export function persist(): void {
+function persist(): void {
   try {
     const st = store();
     fs.mkdirSync(env.dataDir, { recursive: true });
@@ -133,7 +135,7 @@ export function bindSlot(s: Session, slot: Slot): void {
 
 export function releaseSlot(s: Session, dirty: boolean): void {
   const slot = getSlot(s.slotId);
-  if (slot && slot.owner === s.hash) { slot.owner = null; slot.dirty = dirty; slot.login = { cms: emptyLogin(), sk: emptyLogin() }; }
+  if (slot && slot.owner === s.hash) { slot.owner = null; slot.dirty = dirty; slot.pending = {}; slot.login = { cms: emptyLogin(), sk: emptyLogin() }; }
   s.slotId = null;
   s.users = {};
   persist();

@@ -1,10 +1,10 @@
 import "server-only";
-// 로그인 여부 확인 · 로그인 · 로그아웃 · 직접 로그인 화면 열기 (Aside · CMS · 스타일코리안)
+// 로그인 여부 확인 · 로그인(브라우저에서 사용자가 직접) · 로그아웃 — 우리 시스템은 비밀번호를 받지 않는다
 // 사이트 구조는 로그아웃 상태에서 실제로 열어 확인했다 (docs 가 아니라 README 의 "로그인 화면 조사" 참고):
-//  - CMS: cms.siliconii.com/* 에 로그인 없이 들어가면 auth.siliconii.com/?sys_gbn=CSMS&rtn_url=… 로 튕긴다. 폼: input[name=uid] · #pwd · #login(button). 캡차·2단계 없음(로그인 화면 기준).
-//  - 스타일코리안: /admin/products 에 로그인 없이 들어가면 "로그인이 필요합니다" 안내. 로그인 폼: form[name=loginForm] input[name=mb_id](이메일) · input[name=mb_password] · button[type=submit]. 캡차 요소 없음(로그인 화면 기준).
+//  - CMS: cms.siliconii.com/* 에 로그인 없이 들어가면 auth.siliconii.com/?sys_gbn=CSMS&rtn_url=… 로 튕긴다. 
+//  - 스타일코리안: /admin/products 에 로그인 없이 들어가면 "로그인이 필요합니다" 안내. 로그인 폼은 이메일·비밀번호 입력칸이 있다.
 import { z } from "zod";
-import { enqueue, isFail, openVisibleTab, runInTab, type Fail, type Space } from "./aside";
+import { inspectLoginTab, isFail, openLoginTab, runInTab, type Fail } from "./aside";
 import { env, SK_BASE } from "./env";
 import { setLogin, type Site, type Slot } from "./session";
 
@@ -37,78 +37,6 @@ export async function checkLogin(slot: Slot, sites: Site[]): Promise<Fail | null
   if (r.cms) setLogin(slot, "cms", r.cms);
   if (r.sk) setLogin(slot, "sk", r.sk);
   return null;
-}
-
-const LOGIN_OK = z.enum(["ok", "manual", "fail", "form"]);
-export type LoginOutcome = z.infer<typeof LOGIN_OK>;
-
-type LoginArgs = { site: Site; id: string; pw: string; probe: boolean };
-
-/**
- * 사이트에 로그인한다. 비밀번호는 이 호출의 인자로만 쓰고 바로 버린다(파일·로그에 남기지 않는다).
- * probe=true 이면 로그인 폼 입력칸이 있는지만 확인한다(입력·제출 안 함).
- */
-async function loginJob(space: Space, a: LoginArgs): Promise<LoginOutcome | Fail> {
-  const r = await runInTab<LoginArgs, { r: LoginOutcome }>({
-    space, url: "about:blank", args: a, secret: true, title: "로그인",
-    schema: z.object({ r: LOGIN_OK }),
-    job: async (t, A) => {
-      if (A.site === "cms") {
-        await t.goto(CMS + "/Code/ProdList", { waitUntil: "domcontentloaded" });
-        const hasForm = await until(t, () => !!document.querySelector("input[name=uid]") && !!document.getElementById("pwd"), null, 30);
-        if (hasForm == null) return { r: t.url().startsWith(CMS + "/") ? "ok" : "manual" }; // 이미 로그인돼 있거나 예상 밖 화면
-        if (A.probe) return { r: "form" };
-        await t.evaluate(() => { const s = document.querySelector<HTMLSelectElement>("select[name=sys_gbn]"); if (s && [...s.options].some((o) => o.value === "CSMS")) { s.value = "CSMS"; s.dispatchEvent(new Event("change", { bubbles: true })); } });
-        await t.locator("input[name=uid]").fill(A.id);
-        await t.locator("#pwd").fill(A.pw);
-        await t.locator("#login").click();
-        const r = await until(t, () => (location.hostname === "cms.siliconii.com" ? "ok" : /captcha|인증번호|OTP|2단계|보안문자/i.test(document.body.innerText) ? "manual" : null), null, 50);
-        if (r !== "ok") return { r: r === "manual" ? "manual" : "fail" };
-        await t.goto(CMS + "/Code/ProdList", { waitUntil: "domcontentloaded" });
-        await sleep(800);
-        return { r: t.url().startsWith(CMS + "/") ? "ok" : "fail" };
-      }
-      await t.goto(SK + "/login?returnUrl=/admin/products", { waitUntil: "domcontentloaded" });
-      const hasForm = await until(t, () => !!document.querySelector("form[name=loginForm] input[name=mb_id]"), null, 40);
-      if (hasForm == null) return { r: "manual" };
-      if (A.probe) return { r: "form" };
-      await t.locator("form[name=loginForm] input[name=mb_id]").fill(A.id);
-      await t.locator("form[name=loginForm] input[name=mb_password]").fill(A.pw);
-      await t.locator("form[name=loginForm] button[type=submit]").click();
-      const r = await until(t, () => (!location.pathname.startsWith("/login") ? "ok" : /captcha|verification code|인증번호/i.test(document.body.innerText) || document.querySelector("iframe[src*=recaptcha]") ? "manual" : null), null, 50);
-      if (r !== "ok") return { r: r === "manual" ? "manual" : "fail" };
-      await t.goto(BASE, { waitUntil: "domcontentloaded" });
-      const st = await state(t, () => /상품 목록/.test(document.body.innerText));
-      return { r: st === "ok" ? "ok" : "fail" };
-    },
-  });
-  return isFail(r) ? r : r.r;
-}
-
-const failures = new Map<string, { n: number; pauseUntil: number }>();
-
-/** 로그인: 연속 3회 실패 → 10분간 멈춤(계정 잠금 방지). 성공하면 화면에 표시할 사용자 표시(입력한 아이디)만 돌려준다. */
-export async function loginSite(slot: Slot, sessionHash: string, site: Site, id: string, pw: string): Promise<{ user: string } | Fail> {
-  const fk = sessionHash + "|" + site;
-  const f = failures.get(fk) ?? { n: 0, pauseUntil: 0 };
-  if (Date.now() < f.pauseUntil) return { error: "LOGIN_MANUAL" };
-  const r = await loginJob(slot.space, { site, id, pw, probe: false });
-  if (typeof r !== "string") return r;
-  if (r === "ok") {
-    failures.delete(fk);
-    setLogin(slot, site, "ok", id);
-    return { user: id };
-  }
-  if (r === "manual") return { error: "LOGIN_MANUAL" };
-  f.n++;
-  if (f.n >= 3) { f.n = 0; f.pauseUntil = Date.now() + 10 * 60_000; }
-  failures.set(fk, f);
-  return { error: "LOGIN_FAILED" };
-}
-
-/** 로그인 화면 구조만 확인한다(입력·제출 없음). 시험·점검용. */
-export async function probeLoginForm(space: Space, site: Site): Promise<LoginOutcome | Fail> {
-  return loginJob(space, { site, id: "", pw: "", probe: true });
 }
 
 const outSchema = z.object({ out: z.boolean() });
@@ -144,9 +72,47 @@ export async function logoutSite(slot: Slot, site: Site): Promise<Fail | null> {
   return r.out ? null : { error: "LOGOUT_FAILED" };
 }
 
-/** 사용자가 서버 PC 앞에서 직접 로그인할 수 있게, 그 사용자의 공간에 로그인 화면 탭을 띄운다 (캡차·2단계 인증 대비). */
-export async function openLoginTab(slot: Slot, site: Site): Promise<boolean> {
-  const url = site === "sk" ? SK_BASE : env.cms + "/Code/ProdList";
-  const r = await enqueue(() => openVisibleTab(slot.space, url));
-  return r === true;
+
+// ── 로그인: 비밀번호·2차 인증은 사용자가 Aside 브라우저 탭에서 직접 한다. 서버는 그 탭이 로그인되면 확인만 한다. ──
+const WAIT_MS = 5 * 60_000;
+export type LoginWait = { state: "waiting" | "ok" | "timeout" | "closed" | "none" };
+
+/** 그 사용자 공간에 로그인 화면 탭을 눈에 보이게 열어 둔다. 이미 열어 둔 탭이 있으면 닫고 다시 연다. */
+export async function beginLogin(slot: Slot, site: Site): Promise<{ started: true } | Fail> {
+  await endLogin(slot, site, true);
+  const url = site === "sk" ? SK_BASE : env.cms + "/Code/ProdList"; // 로그인 안 돼 있으면 각각 SSO·로그인 화면으로 이동한다
+  const r = await openLoginTab(slot.space, url);
+  if (isFail(r)) return r;
+  slot.pending[site] = { id: r.id, startedAt: Date.now() };
+  return { started: true };
+}
+
+async function endLogin(slot: Slot, site: Site, close: boolean): Promise<void> {
+  const p = slot.pending[site];
+  if (!p) return;
+  delete slot.pending[site];
+  if (close) await inspectLoginTab(slot.space, p.id, true);
+}
+
+/** 사용자가 [취소]를 눌렀을 때: 탭을 닫는다. */
+export async function cancelLogin(slot: Slot, site: Site): Promise<void> {
+  await endLogin(slot, site, true);
+}
+
+/** 로그인 탭을 살펴본다: 로그인된 것으로 보이면 사이트 로그인 상태를 다시 확인한 뒤 탭을 닫고 로그인됨으로 기록한다. */
+export async function pollLogin(slot: Slot, site: Site): Promise<LoginWait | Fail> {
+  const p = slot.pending[site];
+  if (!p) return { state: "none" };
+  if (Date.now() - p.startedAt > WAIT_MS) { await endLogin(slot, site, true); return { state: "timeout" }; }
+  const t = await inspectLoginTab(slot.space, p.id, false);
+  if (isFail(t)) return t;
+  if (t.gone) { await endLogin(slot, site, false); return { state: "closed" }; }
+  const looksIn = site === "cms" ? new URL(t.url).hostname === new URL(env.cms).hostname : new URL(t.url).pathname.startsWith("/admin") && !/로그인이 필요합니다/.test(t.text);
+  if (!looksIn) return { state: "waiting" };
+  const f = await checkLogin(slot, [site]); // 기존 로그인 판별로 한 번 더 확인
+  if (f) return f;
+  if (slot.login[site].state !== "ok") return { state: "waiting" };
+  // 계정 정보(표시 이름·아이디)를 읽는 위치는 로그인된 화면을 직접 확인하기 전에는 알 수 없어, 지금은 읽지 않고 "로그인됨"만 기록한다.
+  await endLogin(slot, site, true);
+  return { state: "ok" };
 }
