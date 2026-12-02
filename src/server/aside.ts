@@ -86,11 +86,6 @@ async function getConn(space: Space): Promise<Conn> {
   return p;
 }
 
-export async function closeAllConns(): Promise<void> {
-  for (const c of conns.values()) await c.client.close().catch(() => undefined);
-  conns.clear();
-}
-
 const toolText = z.object({ content: z.array(z.object({ type: z.string(), text: z.string().optional() })), isError: z.boolean().optional() });
 
 /** MCP repl 도구를 호출해 출력 텍스트를 돌려준다. 연결이 끊겼으면 한 번 재연결한다. */
@@ -229,15 +224,6 @@ async function appendLog(line: string): Promise<void> {
 
 export function isFail(v: unknown): v is Fail {
   return !!v && typeof v === "object" && "error" in v && typeof (v as { error: unknown }).error === "string";
-}
-
-/** browser_profiles 도구: 프로필 연결 상태 */
-const profilesSchema = z.object({ profiles: z.array(z.object({ profileId: z.string(), label: z.string().optional(), connected: z.boolean() })) });
-export async function listProfiles(): Promise<{ profileId: string; label: string; connected: boolean }[]> {
-  const c = await getConn({ id: "probe", incognito: false });
-  const raw = await c.client.callTool({ name: "browser_profiles", arguments: {} }, undefined, { timeout: 20_000 });
-  const t = toolText.parse(raw).content.map((x) => x.text ?? "").join("");
-  return profilesSchema.parse(JSON.parse(t)).profiles.map((p) => ({ profileId: p.profileId, label: p.label ?? "", connected: p.connected }));
 }
 
 /** 이 서버가 연 탭을 그대로 두고 싶을 때(사용자가 직접 로그인): 탭을 닫지 않는다. */

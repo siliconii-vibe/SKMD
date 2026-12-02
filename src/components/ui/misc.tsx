@@ -2,7 +2,6 @@
 import * as React from "react";
 import { Info } from "lucide-react";
 import * as Popover from "@radix-ui/react-popover";
-import * as Tooltip from "@radix-ui/react-tooltip";
 import { cn } from "@/lib/utils";
 
 // 5.11 배지 — 글자색 + soft 배경 + 6px 점. 색만으로 말하지 않는다(낱말이 항상 같이 있다).
@@ -83,22 +82,6 @@ export function InfoHint({ children, label = "설명 보기" }: { children: Reac
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
-  );
-}
-
-// 5.12 툴팁 (지연 0)
-export function Tip({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <Tooltip.Provider delayDuration={0}>
-      <Tooltip.Root>
-        <Tooltip.Trigger asChild>{children}</Tooltip.Trigger>
-        <Tooltip.Portal>
-          <Tooltip.Content side="bottom" sideOffset={6} className="pop-in z-(--z-portal) rounded-control border border-border bg-surface px-3 py-1.5 text-xs whitespace-nowrap text-text shadow-pop">
-            {label}
-          </Tooltip.Content>
-        </Tooltip.Portal>
-      </Tooltip.Root>
-    </Tooltip.Provider>
   );
 }
 

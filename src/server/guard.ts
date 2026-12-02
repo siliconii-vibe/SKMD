@@ -37,7 +37,7 @@ export async function asideGate(): Promise<Fail | null> {
   return h.ok ? null : fail(h.code ?? "ASIDE_DOWN", h.detail);
 }
 
-export async function sessionCtx(): Promise<{ ctx: Ctx } | { fail: Fail }> {
+async function sessionCtx(): Promise<{ ctx: Ctx } | { fail: Fail }> {
   const session = await ensureSession();
   const slot = slotOf(session);
   if (!slot) return { fail: fail("CMS_LOGIN_REQUIRED") };
@@ -45,7 +45,7 @@ export async function sessionCtx(): Promise<{ ctx: Ctx } | { fail: Fail }> {
 }
 
 /** 필요한 사이트 로그인을 확인한다. 15초 안에 확인했거나 작업이 성공한 적이 있으면 다시 열지 않는다. */
-export async function requireLogin(slot: Slot, needs: Site[]): Promise<Fail | null> {
+async function requireLogin(slot: Slot, needs: Site[]): Promise<Fail | null> {
   const stale = needs.filter((s) => !freshLogin(slot.login[s]));
   if (stale.length) {
     const f = await checkLogin(slot, stale);

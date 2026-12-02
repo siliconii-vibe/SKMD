@@ -1,7 +1,7 @@
 // 구성상품들 → 번들 등록 값 계산 (기존 bundle.js 에서 그대로 옮김 — 비즈니스 규칙은 바꾸지 않는다)
 import type { BundleDraft, BundlePart, StockInfo, StockResult, StockRow } from "../types";
 
-export const PRODUCT_URL = "https://www.stylekorean.com/product/";
+const PRODUCT_URL = "https://www.stylekorean.com/product/";
 const GIFT_CATEGORY = "Skincare › Moisturizer › Special Gift Sets"; // 구성품 분류가 서로 다를 때
 
 /** 쉼표 제거 후 숫자. 비었거나 숫자가 아니면 null */

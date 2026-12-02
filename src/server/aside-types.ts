@@ -1,5 +1,5 @@
 // Aside(Playwright 형식) 탭 객체의 타입. 실제 객체는 샌드박스 안에서만 존재한다.
-export type Locator = {
+type Locator = {
   click(): Promise<void>;
   fill(value: string): Promise<void>;
   setInputFiles(files: { name: string; mimeType: string; buffer: Buffer }[]): Promise<void>;
@@ -17,5 +17,5 @@ export type Tab = {
 };
 
 /** 페이지 작업: 탭 하나와 인자(A), 도우미(H)를 받아 결과를 돌려준다. 자기 완결형이어야 한다. */
-export type PageError = { error: string; detail?: string };
+type PageError = { error: string; detail?: string };
 export type PageJob<A, R, H = object> = (t: Tab, A: A, H: H) => Promise<R | PageError>;

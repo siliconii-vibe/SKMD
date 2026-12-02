@@ -1,7 +1,7 @@
 import type { MarginResponse } from "@/shared/types";
 
 // 표의 한 행 (원본의 data Map 값)
-export type CompRow = { code: string; name: string; qty: number; ucost: number; skAvail?: number | null | undefined; opoAvail?: number | null | undefined };
+type CompRow = { code: string; name: string; qty: number; ucost: number; skAvail?: number | null | undefined; opoAvail?: number | null | undefined };
 export type Row = {
   sku: string; name: string; price: number | null; msrp: number | null; stock: number | null;
   ideal?: number | undefined; idealBy?: string | undefined;

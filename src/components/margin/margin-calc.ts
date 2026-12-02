@@ -19,7 +19,7 @@ export function calcRow(ctx: CalcCtx, row: Row, price?: number | null) {
 }
 
 // 열 정의 (순서는 머리글을 끌어서 바꾼다)
-export type ColId = "sku" | "name" | "deal" | "msrp" | "price" | "brand" | "coupon" | "cost" | "margin" | "disc" | "sales" | "qty" | "ideal";
+type ColId = "sku" | "name" | "deal" | "msrp" | "price" | "brand" | "coupon" | "cost" | "margin" | "disc" | "sales" | "qty" | "ideal";
 export type Col = { id: ColId; label: string };
 
 export function buildColumns(o: { site: number; useBrand: boolean; showIdeal: boolean; colOrder: string[] }): Col[] {

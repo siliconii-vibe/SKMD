@@ -16,11 +16,10 @@ export const useBundleRunner = (): Ctx => React.useContext(RunnerCtx);
 const STAGES: [number, string][] = [
   [0, "구성 확인 (CMS 상품구성)"], [10, "구성품 읽기 (스타일코리안 어드민)"], [70, "재고 산정 (CMS 가용재고·판매량)"], [90, "썸네일 만들기"], [105, "스타일코리안 등록 화면에 입력"],
 ];
-const stageAt = (sec: number) => STAGES.reduce((a, s) => (sec >= s[0] ? s[1] : a), STAGES[0]?.[1] ?? "");
 const onoff = (v: string | null | undefined) => (v === "true" ? "ON" : "OFF");
 const won = (n: number | "") => (n === "" ? "" : "₩" + Number(n).toLocaleString("ko-KR"));
 
-export function useElapsed(startedAt: number | null): number {
+function useElapsed(startedAt: number | null): number {
   const [sec, setSec] = React.useState(0);
   React.useEffect(() => {
     if (startedAt == null) return;
@@ -33,7 +32,7 @@ export function useElapsed(startedAt: number | null): number {
 }
 
 /** 긴 작업 안내: 진행 단계 문구 + 분 단위 경과 (초 단위로 바뀌는 카운터는 두지 않는다) */
-export function LongTaskNotice({ startedAt, label, typical, stages }: { startedAt: number; label: string; typical: string; stages?: [number, string][] }) {
+function LongTaskNotice({ startedAt, label, typical, stages }: { startedAt: number; label: string; typical: string; stages?: [number, string][] }) {
   const sec = useElapsed(startedAt);
   const st = stages ?? STAGES;
   const stage = st.reduce((a, s) => (sec >= s[0] ? s[1] : a), st[0]?.[1] ?? "");
@@ -117,4 +116,3 @@ export function BundleRunnerProvider({ children, lock }: { children: React.React
     </RunnerCtx.Provider>
   );
 }
-export { stageAt };

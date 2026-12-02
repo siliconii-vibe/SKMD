@@ -1,7 +1,7 @@
 import "server-only";
 // 구성품 대표 이미지 → 1000x1000 webp 번들 썸네일 1장 (기존 thumb.js 이식)
 import { z } from "zod";
-import { runInTab, isFail, type Fail } from "./aside";
+import { runInTab, isFail } from "./aside";
 import { env } from "./env";
 import type { Ctx } from "./guard";
 import { draw } from "./thumb-draw";
@@ -20,7 +20,7 @@ const drawSchema = z.object({ url: z.string(), cards: z.number(), margin: z.numb
 export type ThumbResult = { webp: Buffer; cards: number; margin: number };
 
 /** 이미 받아 둔 이미지(data URL)들로 합성 — Aside 백그라운드 탭(빈 페이지)의 캔버스에서 한다. */
-export async function composeDataUrls(ctx: Pick<Ctx, "space">, dataUrls: string[]): Promise<ThumbResult> {
+async function composeDataUrls(ctx: Pick<Ctx, "space">, dataUrls: string[]): Promise<ThumbResult> {
   const r = await runInTab({
     space: ctx.space, url: "about:blank", args: dataUrls, helpers: { draw }, schema: drawSchema, title: "번들 썸네일 합성",
     job: async (t, A, H) => t.evaluate(H.draw, A),
@@ -39,5 +39,3 @@ export async function compose(ctx: Ctx, items: ThumbItem[]): Promise<ThumbResult
   }
   return composeDataUrls(ctx, urls.map((u) => map.get(u) ?? ""));
 }
-
-export type { Fail };

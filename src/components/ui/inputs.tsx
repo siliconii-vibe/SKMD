@@ -81,16 +81,3 @@ export function ToggleGroup({ items, label, sm }: { items: { key: string; label:
     </div>
   );
 }
-
-/** 스위치: 옆에 상태 낱말을 항상 그린다 */
-export function Switch({ checked, onChange, label, onText = "켜짐", offText = "꺼짐" }: { checked: boolean; onChange: (v: boolean) => void; label: string; onText?: string; offText?: string }) {
-  return (
-    <span className="inline-flex items-center gap-2 text-sm">
-      <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}
-        className={cn("relative h-5 w-9 rounded-pill border transition-colors duration-(--dur-fast) ease-out focus-visible:shadow-[0_0_0_2px_var(--color-surface),0_0_0_4px_var(--color-accent)] focus-visible:outline-none", checked ? "border-accent bg-accent" : "border-border-strong bg-surface-2")}>
-        <span className={cn("absolute top-1/2 size-4 -translate-y-1/2 rounded-pill transition-[left,background-color] duration-(--dur-fast) ease-out", checked ? "left-[calc(100%-18px)] bg-on-accent" : "left-px bg-text-2")} />
-      </button>
-      <span className="text-text-2">{checked ? onText : offText}</span>
-    </span>
-  );
-}

@@ -1,7 +1,6 @@
 // 화면·서버 공용 타입
 import type { ErrorCode } from "./errors";
 
-export type ApiError = { error: ErrorCode; detail?: string };
 
 /** 스타일코리안 어드민에서 읽은 구성상품 1개 (sk.read) */
 export type SkItem = {
@@ -34,7 +33,7 @@ export type StockInfo = Record<string, { avail: number; salesRecent: number }>;
 export type StockRow = { code: string; qty: number; avail: number; sales: number; reserve: number; net: number; rawSets: number; netSets: number };
 export type StockResult = { qty: number; cap: number; by: string; rows: StockRow[]; warn: string[] };
 
-export type BundleFields = {
+type BundleFields = {
   s2_product_code: string;
   s2_weight: number | "";
   s2_prod_measure: number | "";
@@ -71,7 +70,7 @@ export type ProductsResponse = {
   rows: ProductRow[]; total: number; page: number; pages: number; size: number; scanned: number; full: boolean; capped: boolean; canMore: boolean;
 };
 
-export type DetailSection = { title: string; fields: [string, string][] };
+type DetailSection = { title: string; fields: [string, string][] };
 export type DetailResponse = { sections: DetailSection[] };
 
 export type CmpsRow = {
@@ -80,7 +79,7 @@ export type CmpsRow = {
 };
 export type CmpsResponse = { rows: CmpsRow[] };
 
-export type MarginComp = { code: string; name: string; qty: number; ucost: number; skAvail: number | null; opoAvail: number | null; sales14: number };
+type MarginComp = { code: string; name: string; qty: number; ucost: number; skAvail: number | null; opoAvail: number | null; sales14: number };
 export type MarginResponse = {
   sku: string; name: string; msrp: number | null; price: number | null; stock: number | null; ideal: number; idealBy: string;
   cost: number; costMissing: string[]; comps: MarginComp[];

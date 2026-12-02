@@ -6,7 +6,7 @@ import "server-only";
 import { z } from "zod";
 import { enqueue, isFail, openVisibleTab, runInTab, type Fail, type Space } from "./aside";
 import { env, SK_BASE } from "./env";
-import { setLogin, type Site, type SiteState, type Slot } from "./session";
+import { setLogin, type Site, type Slot } from "./session";
 
 const statusSchema = z.object({ cms: z.enum(["ok", "login", "error"]).optional(), sk: z.enum(["ok", "login", "error"]).optional() });
 type StatusArgs = { cms: boolean; sk: boolean };
@@ -150,5 +150,3 @@ export async function openLoginTab(slot: Slot, site: Site): Promise<boolean> {
   const r = await enqueue(() => openVisibleTab(slot.space, url));
   return r === true;
 }
-
-export type { SiteState };

@@ -4,7 +4,7 @@ import type { Entry } from "./margin-types";
 // 표의 값 (화면 칸 · 복사 · 엑셀이 모두 이 값을 쓴다). 입력칸·버튼 안의 값도 포함한다.
 export type CellVal = string | number | null;
 
-export function cellValue(id: string, entry: Entry | undefined, code: string, ctx: CalcCtx): CellVal {
+function cellValue(id: string, entry: Entry | undefined, code: string, ctx: CalcCtx): CellVal {
   if (!entry || entry.status !== "ok") {
     if (id === "sku") return code;
     return id === "name" && entry?.status === "error" ? entry.message : null;
@@ -30,7 +30,7 @@ export function fmtCell(id: string, v: CellVal): string {
 
 const tsvEsc = (s: string) => (/[\t\n\r"]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s);
 const htmlEsc = (s: string) => s.replace(/[&<>]/g, (c) => (c === "&" ? "&amp;" : c === "<" ? "&lt;" : "&gt;"));
-export const toClip = (rows: string[][]) => ({
+const toClip = (rows: string[][]) => ({
   text: rows.map((r) => r.map(tsvEsc).join("\t")).join("\r\n"),
   html: "<table>" + rows.map((r) => "<tr>" + r.map((c) => "<td>" + htmlEsc(c) + "</td>").join("") + "</tr>").join("") + "</table>",
 });

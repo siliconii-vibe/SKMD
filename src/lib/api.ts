@@ -53,9 +53,7 @@ export type LoginStatus = {
   aside: { ok: boolean; code: ErrorCode | null; detail: string | null; account: string | null };
   hasSpace: boolean;
 };
-export type Health = { ok: boolean; queue: number; aside: { ok: boolean; code: ErrorCode | null; detail: string | null; account: string | null; checkedAt: number }; cmsLogin: string; skLogin: string; version: string };
 
-export const getHealth = () => request<Health>("/api/health");
 export const getLoginStatus = () => request<LoginStatus>("/api/login/status");
 export const getConfig = () => request<{ registrant: string }>("/api/config");
 export const loginSite = (site: "cms" | "sk", id: string, pw: string) =>
@@ -77,7 +75,7 @@ export const getSetJob = () => request<SetJobState>("/api/setjob");
 export const runBundle = (cd: string, o: { submit: boolean }) =>
   request<BundleResponse>(`/api/bundle?${q({ prod_cd: cd, submit: o.submit })}`, { method: "POST", headers: LOCAL });
 export const fillPromo = (cd: string, price: number) => request<PromoResponse>(`/api/promo?${q({ prod_cd: cd, price })}`, { method: "POST", headers: LOCAL });
-export const thumbUrl = (cd: string) => `/api/thumb?${q({ prod_cd: cd })}`;
+const thumbUrl = (cd: string) => `/api/thumb?${q({ prod_cd: cd })}`;
 
 /** 썸네일(webp) 가져오기: 미리보기용 blob URL 과 X-Margin */
 export async function getThumb(cd: string): Promise<{ url: string; margin: number | null }> {

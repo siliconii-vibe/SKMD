@@ -88,7 +88,7 @@ export function persist(): void {
   } catch { /* 저장 실패는 무시 */ }
 }
 
-export const hashSid = (sid: string): string => crypto.createHmac("sha256", store().secret).update(sid).digest("hex");
+const hashSid = (sid: string): string => crypto.createHmac("sha256", store().secret).update(sid).digest("hex");
 
 /** 요청의 쿠키로 세션을 찾는다. 없으면 null (만들지 않는다). */
 export async function findSession(): Promise<Session | null> {
@@ -112,22 +112,12 @@ export async function ensureSession(): Promise<Session> {
   return s;
 }
 
-export function getSlot(id: string | null): Slot | undefined {
+function getSlot(id: string | null): Slot | undefined {
   return id ? store().slots.get(id) : undefined;
 }
 
 export function allSlots(): Slot[] {
   return [...store().slots.values()];
-}
-
-export function allSessions(): Session[] {
-  return [...store().sessions.values()];
-}
-
-/** 이 세션이 쓰는 공간. 개발 모드(운영자 세션)는 모두 같은 공간. */
-export function spaceOf(s: Session): Space | null {
-  if (env.devOperator) return store().slots.get("operator")?.space ?? null;
-  return getSlot(s.slotId)?.space ?? null;
 }
 
 export function slotOf(s: Session): Slot | undefined {
@@ -157,7 +147,7 @@ export function setLogin(slot: Slot, site: Site, state: SiteState, user?: string
   slot.login[site] = { state, user: user ?? slot.login[site].user, at: Date.now() };
 }
 
-export function dropSession(s: Session): void {
+function dropSession(s: Session): void {
   store().sessions.delete(s.hash);
   persist();
 }

@@ -69,8 +69,8 @@ function LoginRow({ site, state, user }: { site: (typeof SITES)[number]; state: 
         <>
           <Badge tone={state === "error" ? "warning" : state === "check" ? "neutral" : "danger"}>{state === "check" ? "확인 중" : state === "error" ? "확인하지 못함" : "로그인 필요"}</Badge>
           <form onSubmit={doLogin} className="flex flex-wrap items-center gap-2" autoComplete="off">
-            <Input sm className="w-40" placeholder={site.key === "sk" ? "이메일" : "아이디"} aria-label={`${site.label} 아이디`} value={id} onChange={(e) => setId(e.target.value)} autoComplete="off" spellCheck={false} />
-            <Input sm className="w-40" type="password" placeholder="비밀번호" aria-label={`${site.label} 비밀번호`} value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" />
+            <div className="w-40"><Input sm placeholder={site.key === "sk" ? "이메일" : "아이디"} aria-label={`${site.label} 아이디`} value={id} onChange={(e) => setId(e.target.value)} autoComplete="off" spellCheck={false} /></div>
+            <div className="w-40"><Input sm type="password" placeholder="비밀번호" aria-label={`${site.label} 비밀번호`} value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" /></div>
             <Button size="sm" variant="primary" type="submit" loading={busy === "login"} lockedReason={lock}><LogIn size={13} aria-hidden />로그인</Button>
           </form>
           <Button size="sm" variant="outline" onClick={doOpen} loading={busy === "open"} lockedReason={lock} title="캡차·2단계 인증이 필요할 때: 서버 PC의 Aside 화면에서 직접 로그인합니다"><ExternalLink size={13} aria-hidden />Aside에서 직접 로그인</Button>

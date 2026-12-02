@@ -4,7 +4,7 @@ import { CheckCircle2, CircleAlert, Info, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 // 5.13 토스트 — 우상단·상단바 바로 아래, 아래로 쌓이고 새 것이 맨 위. 모든 성공·실패는 토스트로 말한다.
-export type ToastKind = "success" | "error" | "info";
+type ToastKind = "success" | "error" | "info";
 type Item = { id: number; kind: ToastKind; message: string; title?: string | undefined; ms: number };
 type Ctx = { toast: (message: string, kind?: ToastKind, o?: { title?: string; ms?: number }) => void };
 
