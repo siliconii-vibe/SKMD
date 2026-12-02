@@ -25,16 +25,18 @@ export function resolveAsideApp(
 }
 
 /** 플랫폼별 실행 명령. 지원하지 않거나 앱을 못 찾으면 null */
-export function asideLaunchCommand(platform: NodeJS.Platform = process.platform, appPath: string | null = resolveAsideApp(platform)): Cmd | null {
-  if (platform === "darwin") return { command: "open", args: ["-a", "Aside"] };
-  if (platform === "win32") return appPath ? { command: appPath, args: [] } : null;
+export function asideLaunchCommand(platform: NodeJS.Platform = process.platform, appPath: string | null = resolveAsideApp(platform), url?: string): Cmd | null {
+  const extra = url ? [url] : [];
+  if (platform === "darwin") return { command: "open", args: ["-a", "Aside", ...extra] };
+  if (platform === "win32") return appPath ? { command: appPath, args: extra } : null;
   return null;
 }
 
 export type LaunchResult = "launched" | "not_found" | "failed";
 
-export function launchAsideApp(platform: NodeJS.Platform = process.platform): Promise<LaunchResult> {
-  const c = asideLaunchCommand(platform);
+/** url 을 주면 그 주소를 운영자가 보는 Aside 창의 새 탭으로 연다(자동화용 탭은 화면에 보이지 않으므로 로그인 화면은 이 방법으로 연다). */
+export function launchAsideApp(platform: NodeJS.Platform = process.platform, url?: string): Promise<LaunchResult> {
+  const c = asideLaunchCommand(platform, resolveAsideApp(platform), url);
   if (!c) return Promise.resolve("not_found");
   return new Promise((resolve) => {
     if (platform === "darwin") {

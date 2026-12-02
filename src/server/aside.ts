@@ -181,17 +181,6 @@ async function appendLog(line: string): Promise<void> {
   } catch { /* 로그 실패는 무시 */ }
 }
 
-/** 사용자가 직접 로그인할 수 있게 탭을 열고 그대로 둔다(닫지 않음). 대기열을 거치지 않는다. */
-export async function openVisibleTab(url: string): Promise<boolean> {
-  const code = `await (async () => { const t = await openTab(${JSON.stringify(url)}); try { await t.bringToFront(); } catch {} console.log('@@RESULT@@ok@@END@@'); })();`;
-  try {
-    const r = await callRepl(code, "로그인 화면 열기");
-    return /@@RESULT@@ok@@END@@/.test(r.text);
-  } catch {
-    return false;
-  }
-}
-
 export function isFail(v: unknown): v is Fail {
   return !!v && typeof v === "object" && "error" in v && typeof (v as { error: unknown }).error === "string";
 }
