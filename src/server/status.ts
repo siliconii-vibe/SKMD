@@ -7,6 +7,7 @@ import "server-only";
 import { z } from "zod";
 import { isBusy, isFail, openVisibleTab, runInTab } from "./aside";
 import { runAside } from "./aside-cli";
+import { launchAsideApp } from "./aside-launch";
 import { env, SK_BASE } from "./env";
 import { parseAside, type AsideInfo } from "@/shared/rules/aside-status";
 
@@ -77,6 +78,9 @@ export function markSite(site: Site, state: SiteState): void { S[site] = { s: st
 /** 로그인 화면을 서버 PC 의 Aside 창에 눈에 보이게 연다. 운영자가 2차 인증까지 직접 한다. */
 export async function openLogin(site: Site): Promise<boolean> {
   S[site] = { s: "check", at: 0 };
-  return openVisibleTab(site === "sk" ? SK_BASE : env.cms + "/Code/ProdList");
+  const ok = await openVisibleTab(site === "sk" ? SK_BASE : env.cms + "/Code/ProdList");
+  // 탭은 열려도 Aside 창이 다른 창 뒤에 있으면 운영자 눈에 안 보인다 → 앱을 앞으로 가져온다(실패해도 탭은 열려 있음)
+  if (ok) await launchAsideApp().catch(() => undefined);
+  return ok;
 }
 
