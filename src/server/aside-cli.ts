@@ -36,7 +36,7 @@ export function asideCommand(args: string[], bin: string = resolveAsideBin(), pl
 export function runAside(args: string[], timeoutMs = 15_000): Promise<CliResult> {
   const c = asideCommand(args);
   return new Promise((resolve) => {
-    execFile(c.command, c.args, { timeout: timeoutMs, windowsHide: true, maxBuffer: 1 << 20 }, (err, stdout, stderr) => {
+    execFile(/*turbopackIgnore: true*/ c.command, c.args, { timeout: timeoutMs, windowsHide: true, maxBuffer: 1 << 20 }, (err, stdout, stderr) => {
       const out = String(stdout) + String(stderr);
       if (!err) return resolve({ code: 0, out });
       const code = typeof (err as { code?: unknown }).code === "number" ? (err as { code: number }).code : -1;

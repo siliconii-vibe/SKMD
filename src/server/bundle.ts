@@ -1,5 +1,5 @@
 import "server-only";
-// 번들 시험 입력·등록·썸네일·마진 (기존 server.js 의 bundle/thumb/margin 이식 — 비즈니스 규칙은 그대로)
+// 번들 시험 입력·등록·썸네일·마진
 // 실제 등록(submit)은 호출자가 사람의 확인을 받은 뒤에만 true 로 부른다. 기본은 시험 입력(저장 안 함).
 import { isFail, type Fail } from "./aside";
 import * as C from "./cms";

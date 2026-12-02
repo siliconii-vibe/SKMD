@@ -6,7 +6,7 @@ import { calcMargin, sumCost } from "./margin";
 import { detectMime, expandThumbItems } from "./thumb";
 import type { BundlePart, StockInfo } from "../types";
 
-// fixtures/baseline-rules.json = 이식 전(legacy/bundle.js) 코드가 낸 값. 입력·기대값을 그대로 쓴다.
+// fixtures/baseline-rules.json = 기준 구현이 낸 입력·기대값 (규칙을 바꾸면 의도한 변경인지 확인하고 갱신한다).
 describe("번들 값 계산 (기준 결과와 같다)", () => {
   for (const key of ["build1", "build2"] as const) {
     it(key, () => {

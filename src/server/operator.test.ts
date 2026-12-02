@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
-// 데이터 폴더는 임시 폴더로 (실제 .data 를 건드리지 않는다). env 는 import 시점에 읽는다.
+// 데이터 폴더는 임시 폴더로 (실제 데이터 폴더를 건드리지 않는다). env 는 import 시점에 읽는다.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bm-test-"));
 process.env.BM_DATA_DIR = tmp;
 

@@ -1,5 +1,5 @@
 import "server-only";
-// 구성품 대표 이미지 → 1000x1000 webp 번들 썸네일 1장 (기존 thumb.js 이식)
+// 구성품 대표 이미지 → 1000x1000 webp 번들 썸네일 1장
 import { z } from "zod";
 import { runInTab, isFail } from "./aside";
 import { env } from "./env";

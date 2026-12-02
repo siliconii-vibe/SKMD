@@ -160,7 +160,7 @@ export async function runInTab<A, R, H = object>(o: RunOptions<A, R, H>): Promis
     try { raw = JSON.parse(decodeURIComponent(m[1])); } catch { return { error: "ASIDE_FAILED" }; }
     const f = failSchema.safeParse(raw);
     if (f.success && raw && typeof raw === "object" && "error" in raw) {
-      const code = normalizeCode(f.data.error);
+      const code = isErrorCode(f.data.error) ? f.data.error : "ASIDE_ERROR";
       return { error: code, detail: f.data.detail };
     }
     const v = o.schema.safeParse(raw);
@@ -171,12 +171,6 @@ export async function runInTab<A, R, H = object>(o: RunOptions<A, R, H>): Promis
     return v.data;
   };
   return o.direct ? exec() : enqueue(exec);
-}
-
-/** 옛 코드(LOGIN_REQUIRED 등)를 새 코드로 */
-function normalizeCode(c: string): ErrorCode {
-  if (c === "LOGIN_REQUIRED") return "CMS_LOGIN_REQUIRED";
-  return isErrorCode(c) ? c : "ASIDE_ERROR";
 }
 
 async function appendLog(line: string): Promise<void> {

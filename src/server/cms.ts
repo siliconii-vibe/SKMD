@@ -1,5 +1,5 @@
 import "server-only";
-// CMS 조회 전용 (기존 cms.js 이식). 운영자가 Aside 에 로그인해 둔 CMS 세션으로만 읽는다.
+// CMS 조회 전용. 운영자가 Aside 에 로그인해 둔 CMS 세션으로만 읽는다.
 import { z } from "zod";
 import { runInTab, isFail, type Fail } from "./aside";
 import { env } from "./env";

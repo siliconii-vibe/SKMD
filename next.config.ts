@@ -2,7 +2,6 @@ import type { NextConfig } from "next";
 import path from "node:path";
 
 const nextConfig: NextConfig = {
-  // 127.0.0.1 에서만 실행한다. 외부 공개·터널은 이번 범위가 아니다.
   poweredByHeader: false,
   outputFileTracingRoot: path.join(__dirname),
   reactStrictMode: true,

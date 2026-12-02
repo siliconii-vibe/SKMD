@@ -1,4 +1,4 @@
-// Aside(Playwright 형식) 탭 객체의 타입. 실제 객체는 샌드박스 안에서만 존재한다.
+// Aside 탭(Playwright 호환) 객체의 타입. 실제 객체는 샌드박스 안에서만 존재한다.
 type Locator = {
   click(): Promise<void>;
   fill(value: string): Promise<void>;
