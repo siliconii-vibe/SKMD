@@ -20,7 +20,7 @@ src/styles/         tokens.json(DTCG 단일 소스) → tokens.css
 - Aside 는 `src/server/aside.ts` 의 `runInTab()` 하나로만 쓴다. `exec`(AI 브라우징)는 호출하지 않는다.
 - 페이지(Aside 샌드박스) 안에서 도는 작업 함수는 문자열로 옮겨진다: 서버 모듈의 import·상수를 참조하지 말고 인자(`A`)·도우미(`H`)·샌드박스 전역만 쓴다. 입력값은 인자로만 넘긴다.
 - 외부 입력은 `zod` 로 검증한다. 오류 문구는 `src/shared/errors.ts` 한 곳에서만 만든다.
-- **UI 작업 전에 `DESIGN_TOKENS.md` 를 읽는다**(0.2 가 AI 에게 넘기는 규칙 요약). 다르면 디자인 문서가 우선이다.
+- UI는 `src/styles/tokens.css` 의 토큰만 쓴다. `DESIGN_TOKENS.md` 는 통째로 읽지 말고, 새 토큰·새 컴포넌트가 필요하거나 규칙이 헷갈릴 때 해당 절만 찾아 본다.
 - 완료 조건: `npm run typecheck && npm run lint && npm test && npm run build` (+ `npm run knip`).
 
 세부 규칙(모델 배정·UI·안전·비밀값·코드·Git)은 아래 지침이 전부다.

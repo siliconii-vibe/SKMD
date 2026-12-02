@@ -65,7 +65,7 @@ CMS 세트상품을 읽어 스타일코리안 어드민에 번들을 등록하�
 폴더 구조와 개발 규칙은 `CLAUDE.md` 와 `docs/개발지침.md` 에 있습니다. `scripts/doctor.ts` 는 처음 실행 점검(`npm run doctor`)입니다.
 
 ## 개발·점검
-`npm run typecheck && npm run lint && npm test && npm run build && npm run knip`. 설정은 `.env.example` 참고(`.env.local`, 커밋 금지). UI는 `DESIGN_TOKENS.md` 를 먼저 읽습니다.
+`npm run typecheck && npm run lint && npm test && npm run build && npm run knip`. 설정은 `.env.example` 참고(`.env.local`, 커밋 금지). UI는 `src/styles/tokens.css` 토큰만 씁니다.
 
 ## 서버 PC에서 처음 확인해야 할 것 (개발 PC에서는 로그인이 없어 확인하지 못한 부분)
 로그인된 상태의 CMS 목록·상품구성 읽기, 스타일코리안 검색·구성품 읽기·폼 채우기, 썸네일 합성, 실제 등록은 개발 PC에서 실행해 보지 못했습니다. 서버 PC에서 아래 순서로 한 번 확인하세요.
