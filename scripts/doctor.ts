@@ -40,7 +40,7 @@ async function main(): Promise<void> {
   if (free) add("ok", `포트 ${PORT} 사용 가능`);
   else {
     const alive = await fetch(`http://127.0.0.1:${PORT}/api/health`, { signal: AbortSignal.timeout(3000) }).then((r) => r.ok).catch(() => false);
-    if (alive) add("ok", `번들메이커가 이미 포트 ${PORT} 에서 실행 중입니다.`);
+    if (alive) add("ok", `SK MD 업무포털이 이미 포트 ${PORT} 에서 실행 중입니다.`);
     else add("fail", `포트 ${PORT} 를 다른 프로그램이 쓰고 있습니다.`, "그 프로그램을 끄거나 PORT 환경 변수로 다른 포트를 지정하세요.");
   }
 

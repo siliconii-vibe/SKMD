@@ -1,5 +1,5 @@
 import "server-only";
-// 세트코드 전체조회: 스타일코리안 어드민(수기관리 Y, 판매중 Y/N 선택) ∩ CMS 세트상품.
+// 번들코드 전체조회: 스타일코리안 어드민(수기관리 Y, 판매중 Y/N 선택) ∩ CMS 번들상품.
 // 오래 걸려서 백그라운드 작업으로 돌리고 화면이 진행률을 폴링한다. 작업은 하나씩.
 import { isFail, type Fail } from "./aside";
 import * as C from "./cms";
@@ -21,15 +21,15 @@ class JobFail extends Error {
 const must = <T,>(r: T | Fail): T => { if (isFail(r)) throw new JobFail(isErrorCode(r.error) ? r.error : "BROWSER"); return r; };
 
 async function runSetJob(onSale: string, brand: string | null): Promise<void> {
-  const j: Job = { state: "running", phase: "CMS 세트상품 목록 확인", done: 0, total: 0, onSale, brand, rows: null, error: null };
+  const j: Job = { state: "running", phase: "CMS 번들상품 목록 확인", done: 0, total: 0, onSale, brand, rows: null, error: null };
   jobs.set(KEY, j);
   try {
-    if (brand) { // 브랜드별: 스타일코리안 브랜드 검색(수기관리 Y) → CMS에서 세트상품인지 확인 (CMS 전체를 훑지 않아 빠르다)
+    if (brand) { // 브랜드별: 스타일코리안 브랜드 검색(수기관리 Y) → CMS에서 번들상품인지 확인 (CMS 전체를 훑지 않아 빠르다)
       j.phase = "스타일코리안 브랜드 상품 읽기";
       const sk = must(await K.listManual(onSale, (d, t) => { j.done = d; j.total = t; }, brand, "brand"));
       const want = brand.toLowerCase();
       const mine = sk.rows.filter((r) => { const m = /^\[([^\]]+)\]/.exec(r.name); return !m || (m[1] ?? "").trim().toLowerCase() === want; }); // 이름 앞 [브랜드]가 다른 브랜드면 제외
-      j.phase = "CMS 세트상품 여부 확인"; j.done = 0; j.total = 0;
+      j.phase = "CMS 번들상품 여부 확인"; j.done = 0; j.total = 0;
       const fl = must(await C.setFlags(mine.map((r) => r.sku)));
       const set = new Set(fl.set);
       j.rows = mine.filter((r) => set.has(r.sku.toLowerCase())); j.skCount = mine.length; j.cmsCount = fl.set.length; j.cmsCapped = false;

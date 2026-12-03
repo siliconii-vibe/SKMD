@@ -17,7 +17,7 @@ const REASON = {
   NOT_CONFIRMED: "확인창에서 [등록]을 눌러야 등록할 수 있습니다.",
 } as const;
 
-// 번들 미리보기/등록 작업 시작. 등록(submit=1)은 성공한 미리보기(preview=작업id)와 확인창 확인(confirm=1)이 있을 때만 시작한다.
+// 번들 미리보기/등록 작업 시작. 등록(submit=1)은 성공한 미리보기(preview=작업id)와 확인창 확인(confirm=1)이 있을 때만 시작한다. 예외: noconfirm=1(무컨펌).
 export async function POST(req: Request) {
   if (req.headers.get("x-local") !== "1") return NextResponse.json({ error: "FORBIDDEN" }, { status: 403, headers: noStore });
   const u = new URL(req.url);
@@ -25,7 +25,9 @@ export async function POST(req: Request) {
   if (u.searchParams.get("kind") !== "bundle" || badCode(cd)) return jsonResponse(fail("BAD_REQUEST"));
   const gate = await requireLogin(["cms", "sk"]); // 서버가 다시 확인한다
   if (gate) return jsonResponse(gate);
-  const r = startBundleJob({ cd, submit: u.searchParams.get("submit") === "1", previewId: u.searchParams.get("preview") ?? undefined, confirmed: u.searchParams.get("confirm") === "1" });
+  const submit = u.searchParams.get("submit") === "1";
+  // noconfirm=1 은 사용자가 화면에서 [무컨펌]을 켠 실제 등록 요청에만 의미가 있다 (미리보기·확인창 없이 시작, 개발지침 §3 예외)
+  const r = startBundleJob({ cd, submit, previewId: u.searchParams.get("preview") ?? undefined, confirmed: u.searchParams.get("confirm") === "1", noConfirm: submit && u.searchParams.get("noconfirm") === "1" });
   if ("gate" in r) return jsonResponse(fail("REGISTER_BLOCKED", REASON[r.gate.reason]));
   if ("error" in r) return jsonResponse(r);
   return NextResponse.json({ job: r.job }, { headers: noStore });

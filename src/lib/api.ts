@@ -1,7 +1,7 @@
 // 브라우저 쪽에서 서버를 부르는 타입 붙은 함수들. 화면은 여기 있는 함수로만 서버를 부른다.
 import { errorMessage, isErrorCode, type ErrorCode } from "@/shared/errors";
 import type {
-  BrandsResponse, JobView, CmpsResponse, CostsResponse, DetailResponse, MarginManyResponse, MarginResponse, ProductsResponse, PromoResponse, SetJobState,
+  BoardJobState, BrandsResponse, JobView, CmpsResponse, CostsResponse, DetailResponse, MarginManyResponse, MarginResponse, ProductsResponse, PromoResponse, SetJobState,
 } from "@/shared/types";
 
 export class ApiError extends Error {
@@ -71,10 +71,13 @@ export const getBrands = (query: string) => request<BrandsResponse>(`/api/brands
 export const startSetJob = (o: { onSale: "true" | "false" | "all"; brand?: string }) =>
   request<{ started: true }>(`/api/setjob?${q({ onsale: o.onSale, brand_nm: o.brand })}`, { method: "POST", headers: LOCAL });
 export const getSetJob = () => request<SetJobState>("/api/setjob");
+/** 번들 현황판: 단일 상품코드가 들어간 어드민 번들상품 조회를 시작(읽기 전용)하고 진행·결과를 폴링한다 */
+export const startBoardJob = (code: string) => request<{ started: true }>(`/api/boardjob?${q({ code })}`, { method: "POST", headers: LOCAL });
+export const getBoardJob = () => request<BoardJobState>("/api/boardjob");
 export const listJobs = () => request<{ jobs: JobView[] }>("/api/jobs");
 /** 번들 미리보기(submit=false) 또는 실제 등록(submit=true)을 백그라운드 작업으로 시작한다. 등록은 성공한 미리보기 작업(previewId)과 확인창 확인이 있어야 서버가 받는다. */
-export const startBundleJob = (cd: string, o: { submit: false } | { submit: true; previewId: string }) =>
-  request<{ job: JobView }>(`/api/jobs?${q({ kind: "bundle", prod_cd: cd, submit: o.submit, ...(o.submit ? { preview: o.previewId, confirm: true } : {}) })}`, { method: "POST", headers: LOCAL });
+export const startBundleJob = (cd: string, o: { submit: false } | { submit: true; previewId: string } | { submit: true; noConfirm: true }) =>
+  request<{ job: JobView }>(`/api/jobs?${q({ kind: "bundle", prod_cd: cd, submit: o.submit, ...(o.submit ? ("noConfirm" in o ? { noconfirm: true } : { preview: o.previewId, confirm: true }) : {}) })}`, { method: "POST", headers: LOCAL });
 export const jobThumbUrl = (id: string) => `/api/jobs/thumb?${q({ id })}`;
 export const dismissJob = (id: string) => request<{ ok: true }>(`/api/jobs?${q({ id })}`, { method: "DELETE", headers: LOCAL });
 export const fillPromo = (cd: string, price: number) => request<PromoResponse>(`/api/promo?${q({ prod_cd: cd, price })}`, { method: "POST", headers: LOCAL });

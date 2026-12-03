@@ -20,7 +20,7 @@ declare global {
   type PageJson = { data?: PageRow[]; err?: number | string; resultCode?: string; resultMessage?: string };
   const jQuery: { active: number; ajax(o: object): Promise<PageJson> };
   function gfnGetFlagName(kind: string, v: unknown): string | undefined;
-  function getRequestParam(form: string): Record<string, unknown>;
+  function getRequestParam(form: string, mode?: string): Record<string, unknown>;
   const enumApiType: { ims: unknown };
   const apiHelper: { setting(o: object): void; sendGet(): Promise<PageJson> };
 }

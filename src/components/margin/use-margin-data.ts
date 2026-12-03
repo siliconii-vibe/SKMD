@@ -6,11 +6,11 @@ import type { CostsRow, SetJobRow } from "@/shared/types";
 import { useToast } from "@/components/ui/toast";
 import { okEntry, PAGE_SIZE, rowFromMargin, type Entry } from "./margin-types";
 
-/** 한 번에 묶어 요청하는 세트코드 수 */
+/** 한 번에 묶어 요청하는 번들코드 수 */
 const BATCH = 10;
 const msgOf = (e: unknown) => (e instanceof Error ? e.message : "알 수 없는 오류가 났습니다.");
 
-/** 표에 올라간 세트코드·행 데이터와 불러오기·채우기 동작 (원본의 codes / data / open / pg) */
+/** 표에 올라간 번들코드·행 데이터와 불러오기·채우기 동작 (원본의 codes / data / open / pg) */
 export function useMarginData() {
   const { toast } = useToast();
   const [codes, setCodes] = React.useState<string[]>([]);
@@ -96,7 +96,7 @@ export function useMarginData() {
     })();
   }, [codes, data, curPage, commit, toast]);
 
-  /** 입력한 세트코드를 하나씩 불러온다 (진행에 따라 행이 채워진다) */
+  /** 입력한 번들코드를 하나씩 불러온다 (진행에 따라 행이 채워진다) */
   const loadCodes = React.useCallback(async (list: string[]) => {
     if (loading) return;
     codesRef.current = list; setCodes(list); setPage(1); setOpen(new Set<string>()); setJobLoaded(false); setLoading(true);
@@ -125,12 +125,12 @@ export function useMarginData() {
     }
     if (!alive.current) return;
     setLoading(false);
-    if (!list.length) toast("세트코드를 입력해 주세요.", "error");
+    if (!list.length) toast("번들코드를 입력해 주세요.", "error");
     else if (errors) toast(`${list.length}건 중 ${errors}건을 불러오지 못했습니다. 표의 해당 행에서 이유를 확인하세요.`, "error");
     else toast(`${list.length}건 조회를 마쳤습니다.`, "success");
   }, [loading, commit, toast]);
 
-  /** 세트코드 전체조회 결과를 표에 채운다 (partial 행) */
+  /** 번들코드 전체조회 결과를 표에 채운다 (partial 행) */
   const applyJob = React.useCallback((rows: SetJobRow[]) => {
     const list = rows.map((r) => r.sku);
     const next: Record<string, Entry> = {};

@@ -12,18 +12,20 @@ import type { JobView } from "@/shared/types";
 type Ctx = {
   jobs: JobView[];
   start: (cd: string) => void;
+  /** 한 건을 시작하고 끝날 때까지 기다린다(일괄 처리용). noConfirm=true 면 무컨펌 등록, 아니면 어드민 화면 입력(저장 안 함). 시작하지 못하면 null. */
+  runNow: (cd: string, noConfirm: boolean) => Promise<JobView | null>;
   /** 미리보기를 마친 작업의 미리보기 창을 연다 ([등록]은 그 안에서) */
   confirmSubmit: (job: JobView) => void;
   dismiss: (id: string) => void;
   busy: boolean;
   busyCd: string | null;
 };
-const JobsCtx = React.createContext<Ctx>({ jobs: [], start: () => undefined, confirmSubmit: () => undefined, dismiss: () => undefined, busy: false, busyCd: null });
+const JobsCtx = React.createContext<Ctx>({ jobs: [], start: () => undefined, runNow: () => Promise.resolve(null), confirmSubmit: () => undefined, dismiss: () => undefined, busy: false, busyCd: null });
 export const useJobs = (): Ctx => React.useContext(JobsCtx);
 /** 이전 이름 호환: 버튼들이 쓰는 번들 실행기 */
 export const useBundleRunner = (): Pick<Ctx, "start" | "busy" | "busyCd"> => { const c = useJobs(); return { start: c.start, busy: c.busy, busyCd: c.busyCd }; };
 
-const label = (j: JobView) => `${j.cd} ${j.submit ? "등록" : "미리보기"}`;
+const label = (j: JobView) => `${j.cd} ${j.submit ? (j.noConfirm ? "무컨펌 등록" : "등록") : "미리보기"}`;
 const won = (n: number | "") => (n === "" ? "" : "₩" + Number(n).toLocaleString("ko-KR"));
 
 function notify(title: string, body: string): void {
@@ -39,6 +41,7 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
   const [submitting, setSubmitting] = React.useState(false);
   const prev = React.useRef<Map<string, JobView["state"]>>(new Map());
   const first = React.useRef(true);
+  const waiters = React.useRef<Map<string, (j: JobView) => void>>(new Map());
 
   const apply = React.useCallback((list: JobView[]) => {
     setJobs(list);
@@ -51,10 +54,11 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
           notify(`${label(j)} 실패`, j.error?.message ?? "");
         } else {
           (j.result?.warn ?? []).forEach((w) => toast(w, "info", { title: "주의", ms: 9000 }));
-          toast(j.summary ?? "작업을 마쳤습니다.", "success", j.submit ? { title: `${label(j)} 완료`, action: { label: "상품 보기", href: `/detail/${encodeURIComponent(j.cd)}` } } : { title: `${label(j)} 완료`, action: { label: "미리보기 보기", onClick: () => setPreview(j) } });
+          toast(j.summary ?? "작업을 마쳤습니다.", "success", j.submit ? { title: `${label(j)} 완료`, action: { label: "상품 보기", href: `/detail/${encodeURIComponent(j.cd)}` } } : { title: `${label(j)} 완료`, ms: 30000 });
           notify(`${label(j)} 완료`, j.summary ?? "");
         }
       }
+      if (j.state !== "running") { const w = waiters.current.get(j.id); if (w) { waiters.current.delete(j.id); w(j); } }
       prev.current.set(j.id, j.state);
     }
     first.current = false;
@@ -74,8 +78,21 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
     // 브라우저 알림 허락은 사용자의 클릭(이 함수)에서만 묻는다. 거절돼도 토스트로 알린다.
     try { if (typeof Notification !== "undefined" && Notification.permission === "default") void Notification.requestPermission(); } catch { /* 불가 */ }
     startBundleJob(cd, { submit: false })
-      .then(({ job }) => { toast(`${cd} 미리보기를 시작했습니다. 몇 분 걸리며 화면을 옮겨 다녀도 됩니다. 끝나면 알려 드립니다.`, "info", { title: "백그라운드 작업" }); setJobs((l) => [job, ...l]); prev.current.set(job.id, "running"); })
+      .then(({ job }) => { toast(`${cd} 스타일코리안 등록 화면 입력을 시작했습니다. 몇 분 걸리며, 끝나면 Aside 창의 등록 화면에서 직접 확인하고 [등록]을 눌러 주세요.`, "info", { title: "백그라운드 작업" }); setJobs((l) => [job, ...l]); prev.current.set(job.id, "running"); })
       .catch((e: unknown) => toast(e instanceof Error ? e.message : "작업을 시작하지 못했습니다.", "error"));
+  }, [lockFor, toast]);
+
+  const runNow = React.useCallback(async (cd: string, noConfirm: boolean): Promise<JobView | null> => {
+    const lock = lockFor(["cms", "sk"]);
+    if (lock) { toast(lock, "info", { title: "지금은 할 수 없습니다" }); return null; }
+    try {
+      const { job } = await startBundleJob(cd, noConfirm ? { submit: true, noConfirm: true } : { submit: false });
+      setJobs((l) => [job, ...l]); prev.current.set(job.id, "running");
+      return await new Promise<JobView>((resolve) => { waiters.current.set(job.id, resolve); });
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "작업을 시작하지 못했습니다.", "error");
+      return null;
+    }
   }, [lockFor, toast]);
 
   const submit = async () => {
@@ -92,7 +109,7 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
 
   const dismiss = React.useCallback((id: string) => { setJobs((l) => l.filter((j) => j.id !== id)); void dismissJob(id).catch(() => undefined); }, []);
   const busyCd = jobs.find((j) => j.state === "running")?.cd ?? null;
-  const value = React.useMemo(() => ({ jobs, start, confirmSubmit: setPreview, dismiss, busy: running, busyCd }), [jobs, start, dismiss, running, busyCd]);
+  const value = React.useMemo(() => ({ jobs, start, runNow, confirmSubmit: setPreview, dismiss, busy: running, busyCd }), [jobs, start, runNow, dismiss, running, busyCd]);
   const r = preview?.result;
   const used = !!preview && jobs.some((j) => j.previewOf === preview.id && j.state !== "error");
   const dup = !!r?.warn.some((w) => w.includes("이미 있는 SKU"));

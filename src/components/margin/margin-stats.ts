@@ -16,7 +16,7 @@ export const hasNoIdeal = (r: Row): boolean => r.ideal === 0;
 
 type View = { filter: FilterKey; query: string; sort: SortKey };
 
-/** 보이는 쪽의 세트코드를 필터 · 검색 · 정렬한다 */
+/** 보이는 쪽의 번들코드를 필터 · 검색 · 정렬한다 */
 export function viewCodes(codes: string[], data: Record<string, Entry>, ctx: CalcCtx, v: View): string[] {
   const q = v.query.trim().toLowerCase();
   const keep = codes.filter((cd) => {

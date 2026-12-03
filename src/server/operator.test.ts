@@ -54,6 +54,27 @@ describe("미리보기 → 확인 → 등록 게이트 (가짜 실행기, Aside 
   });
 });
 
+describe("무컨펌 등록 (개발지침 §3 예외)", () => {
+  it("noConfirm 이면 미리보기 없이 submit=true 로 실행하고 작업에 표시한다", async () => {
+    resetJobsForTest();
+    const run = vi.fn(async (cd: string, _submit: boolean) => fakeOutcome(cd));
+    const r = startBundleJob({ cd: "N1", submit: true, noConfirm: true }, { run });
+    if (!("job" in r)) throw new Error("무컨펌 등록이 시작되지 않음");
+    expect(run).toHaveBeenLastCalledWith("N1", true, expect.any(Function));
+    expect(r.job).toMatchObject({ submit: true, noConfirm: true });
+    await wait();
+  });
+  it("noConfirm 없이는 여전히 게이트가 막고, 미리보기(submit=false)에는 noConfirm 이 붙지 않는다", async () => {
+    resetJobsForTest();
+    const run = vi.fn(async (cd: string) => fakeOutcome(cd));
+    expect(startBundleJob({ cd: "N2", submit: true }, { run })).toMatchObject({ gate: { reason: "NOT_CONFIRMED" } });
+    const p = startBundleJob({ cd: "N2", submit: false, noConfirm: true }, { run });
+    if (!("job" in p)) throw new Error("시작 안 됨");
+    expect(p.job.noConfirm).toBeUndefined();
+    await wait();
+  });
+});
+
 describe("Aside 실행 파일(윈도우 대응)", () => {
   it(".cmd 는 cmd.exe /c 로 감싸고 .exe 는 그대로 실행", () => {
     expect(asideCommand(["mcp"], "C:\\x\\aside.cmd", "win32")).toMatchObject({ args: ["/d", "/s", "/c", "C:\\x\\aside.cmd", "mcp"] });

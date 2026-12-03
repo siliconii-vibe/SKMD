@@ -9,7 +9,7 @@ import { marginRaw } from "./margin-api";
 import { build, stock as stockCalc } from "@/shared/rules/bundle";
 import { formatName, hasVolume, supplementName } from "@/shared/rules/format";
 import { sumCost } from "@/shared/rules/margin";
-import type { BundlePart, BundleResponse, MarginResponse } from "@/shared/types";
+import type { BundlePart, BundleResponse, MarginResponse, MissingPart } from "@/shared/types";
 
 export type BundleOutcome = { res: BundleResponse; webp: Buffer };
 
@@ -22,24 +22,31 @@ export async function bundle(cd: string, submit: boolean, onPhase: (p: string) =
   if (isFail(dup)) return dup;
   if (dup.rows.length && submit) return { error: "SK_DUP" };
   const parts: BundlePart[] = [];
+  const missing: MissingPart[] = []; // 스타일코리안 어드민에 없는 구성품(SK_NONE): 중단하지 않고 건너뛰며 경고로 남긴다
   onPhase("구성품 읽기 (스타일코리안 어드민)");
   for (const r of c.rows) {
     const code = String(r.prod_cd).trim();
     const qty = Number(r.qty);
     if (!(Number.isInteger(qty) && qty > 0)) return { error: "CMPS_QTY", detail: code };
     const sk = await K.read(code);
-    if (isFail(sk)) return { ...sk, detail: code };
+    if (isFail(sk)) {
+      if (sk.error === "SK_NONE") { missing.push({ code, qty, weight: r.weight, name: r.prod_nm }); continue; }
+      return { ...sk, detail: code };
+    }
     parts.push({ code, qty, weight: r.weight, sk });
   }
-  const d = build(cd, parts);
+  if (!parts.length) return { error: "SK_NONE", detail: missing.map((m) => m.code).join(", ") }; // 전부 없으면 만들 재료가 없다
+  if (missing.length && submit) return { error: "SK_PARTIAL", detail: missing.map((m) => m.code).join(", ") }; // 구성품 누락 상태로는 실제 등록 금지
+  const d = build(cd, parts, missing);
   if (d.linkError) return { error: "SK_SOURCE", detail: "구성상품 ID를 읽지 못했습니다: " + d.linkError };
   onPhase("재고 산정 (CMS 가용재고·판매량)");
   // 재고: CMS SK-WH 가용재고와 최근 14일 판매량으로 보수적으로 산정 (스타일코리안 화면의 재고값은 쓰지 않는다)
-  const ss = await C.stockSales(parts.map((p) => p.code));
+  const allParts = [...parts, ...missing]; // 재고는 CMS 기준이라 스타일코리안에 없는 구성품도 반드시 포함한다(빼면 재고 과대 산정)
+  const ss = await C.stockSales(allParts.map((p) => p.code));
   if (isFail(ss)) return ss;
-  const st = stockCalc(parts, ss.data);
+  const st = stockCalc(allParts, ss.data);
   d.stock = st.qty; d.sellable = st.cap; d.fields.it_stock_qty = st.qty; d.warn.push(...st.warn);
-  if (d.fields.it_price === "" || d.fields.it_price !== d.fields.it_cust_price || !d.category || !d.brand || !d.fields.hs_code || !d.fields.hts_code) return { error: "SK_SOURCE", detail: d.warn.join(" ") };
+  if ((!missing.length && (d.fields.it_price === "" || d.fields.it_price !== d.fields.it_cust_price)) || !d.category || !d.brand || !d.fields.hs_code || !d.fields.hts_code) return { error: "SK_SOURCE", detail: d.warn.join(" ") };
   onPhase("썸네일 만들기");
   let thumb: T.ThumbResult;
   try {
@@ -61,7 +68,9 @@ export async function bundle(cd: string, submit: boolean, onPhase: (p: string) =
     sku: cd, brand: d.brand, name: fname, weight: d.fields.s2_weight, measure: d.fields.s2_prod_measure, price: d.fields.it_price, cust: d.fields.it_cust_price,
     stock: d.stock, stockBy: st.by, sellable: d.sellable, category: d.category, warn: d.warn,
     desc: d.desc, parts: parts.map((p) => ({ code: p.code, qty: p.qty, weight: p.weight == null ? "" : String(p.weight) })),
+    ...(missing.length ? { missing: missing.map((m) => m.code) } : {}),
   };
+  if (missing.length) d.warn.push("구성품 누락 상태라 실제 등록은 막혀 있습니다(시험 입력만 가능). 어드민 화면에서 빈 항목을 채우고 직접 등록하세요.");
   onPhase(submit ? "스타일코리안 등록" : "스타일코리안 등록 화면에 입력");
   const r = await K.create(d, thumb.webp, submit);
   if (isFail(r)) return r;
@@ -112,7 +121,7 @@ export async function marginMany(input: string[]): Promise<{ rows: Record<string
     const ideal = stockCalc(comps.map((k) => ({ code: k.code, qty: k.qty })), Object.fromEntries(comps.map((k) => [k.code, { avail: k.skAvail || 0, salesRecent: k.sales14 }])));
     rows[cd] = {
       sku: cd, name: s.name, msrp: s.msrp, price: s.price, stock: s.stock, ideal: ideal.qty, idealBy: ideal.by,
-      cost: sumCost(comps), costMissing: comps.filter((x) => !x.ucost).map((x) => x.code), comps,
+      cost: sumCost(comps), costMissing: comps.filter((x) => !raw.stock[x.code]?.known).map((x) => x.code), comps, // 평균단가가 0원인 구성품(FOC)은 누락이 아니다
     };
   }
   return { rows };

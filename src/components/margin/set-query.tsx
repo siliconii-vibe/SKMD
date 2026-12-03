@@ -28,7 +28,7 @@ type Handlers = {
   onResume: () => void;
 };
 
-/** 세트코드 전체조회: 스타일코리안 수기관리 Y ∩ CMS 세트상품. 시작·진행 확인(2초)·옵션을 들고 있고, 진행 표시는 화면이 그린다 */
+/** 번들코드 전체조회: 스타일코리안 수기관리 Y ∩ CMS 번들상품. 시작·진행 확인(2초)·옵션을 들고 있고, 진행 표시는 화면이 그린다 */
 export function useSetQuery(handlers: Handlers) {
   // 호출한 쪽의 함수는 매 렌더 새로 만들어지므로 ref 로 최신 것만 들고, 진행 확인 루프는 다시 만들지 않는다
   const h = React.useRef(handlers);
@@ -57,7 +57,7 @@ export function useSetQuery(handlers: Handlers) {
         else if (j.state === "error") { fail("실패: " + (ERR[j.err] ?? "알 수 없는 오류")); break; }
         else if (j.state === "done") {
           h.current.onJob(j.rows, { skCount: j.skCount, brand: j.brand, cmsCapped: j.cmsCapped });
-          toast(`세트코드 ${j.rows.length.toLocaleString()}건을 찾았습니다.`, "success");
+          toast(`번들코드 ${j.rows.length.toLocaleString()}건을 찾았습니다.`, "success");
           break;
         } else break;
         await sleep(2000);
@@ -113,7 +113,7 @@ export function SetQueryOptions({ q }: { q: SetQuery }) {
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content align="start" side="bottom" sideOffset={8} className="pop-in z-(--z-portal) w-[min(420px,100vw-32px)] space-y-3 rounded-card border border-border bg-surface p-4 shadow-pop">
-          <div className="text-sm font-semibold text-text">세트코드 전체조회 옵션</div>
+          <div className="text-sm font-semibold text-text">번들코드 전체조회 옵션</div>
           <Segmented<QueryMode> sm label="조회 방식" value={q.mode} onChange={q.setMode} options={[{ value: "all", label: "전체조회" }, { value: "brand", label: "브랜드별 조회" }]} />
           {q.mode === "brand" && <BrandCombo selected={q.brandSel} onSelect={q.setBrandSel} />}
           <div className="flex items-center gap-3">

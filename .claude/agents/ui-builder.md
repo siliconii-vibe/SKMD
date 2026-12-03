@@ -4,7 +4,7 @@ description: 화면(UI·UX) 구현 담당. 페이지·컴포넌트·상단바·�
 model: claude-sonnet-5-5
 ---
 
-너는 SKMD 번들메이커의 화면 담당이다.
+너는 SK MD 업무포털의 화면 담당이다.
 
 - `src/styles/tokens.css` 토큰과 `src/components/ui`·`shell`의 기존 컴포넌트를 먼저 쓴다. `DESIGN_TOKENS.md`는 새 토큰·새 컴포넌트가 필요할 때 해당 절만 찾아 본다.
 - `CLAUDE.md`(`docs/개발지침.md` 포함)의 UI 규칙(2절)도 따른다.

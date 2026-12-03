@@ -140,14 +140,14 @@ export async function runInTab<A, R, H = object>(o: RunOptions<A, R, H>): Promis
   const H = ${helpersSource(o.helpers)};
   const __f = (${o.job.toString()});
   let t = null, __out;
-  try { ${o.noTab ? "" : `t = await openTab(${JSON.stringify(o.url)}); `}__out = await __f(t, A, H); }
+  try { ${o.noTab ? "" : `t = await openTab(${JSON.stringify(o.url)}); ${env.asideVisible ? "try { await t.bringToFront(); } catch {}" : ""} `}__out = await __f(t, A, H); }
   catch (e) { ${shot} __out = { error: 'ASIDE_ERROR', detail: String((e && e.message) || e).slice(0, 200) }; }
-  finally { if (t) { try { await closeTab(t); } catch {} } }
+  finally { ${env.asideVisible ? "" : "if (t) { try { await closeTab(t); } catch {} }"} }
   console.log('@@RESULT@@' + encodeURIComponent(JSON.stringify(__out === undefined ? null : __out)) + '@@END@@');
 })();`;
     let res: { text: string; isError: boolean };
     try {
-      res = await callRepl(code, o.title ?? "SKMD");
+      res = await callRepl(code, o.title ?? "SK MD 업무포털");
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       await appendLog(`ASIDE_FAILED ${msg.replace(/\s+/g, " ").slice(0, 200)}`);

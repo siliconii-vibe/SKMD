@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseCodes } from "./parse-codes";
 
-describe("세트코드 읽기", () => {
+describe("번들코드 읽기", () => {
   it("구분자로 나누고 중복을 합친다", () => {
     const r = parseCodes("VTP24-Mduo, ANSM99-trio2\nJSMSM10-spf2 VTP24-Mduo");
     expect(r.codes).toEqual(["VTP24-Mduo", "ANSM99-trio2", "JSMSM10-spf2"]); expect(r.dup).toBe(1); expect(r.bad).toBe(0);

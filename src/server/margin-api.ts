@@ -21,7 +21,7 @@ const skSchema = z.union([
 ]);
 const schema = z.object({
   comps: z.record(z.string(), z.array(compSchema)),
-  stock: z.record(z.string(), z.object({ ucost: z.number(), skAvail: z.number(), opoAvail: z.number() })),
+  stock: z.record(z.string(), z.object({ ucost: z.number(), known: z.boolean(), skAvail: z.number(), opoAvail: z.number() })),
   sales: z.record(z.string(), z.number()),
   sk: z.record(z.string(), skSchema),
 });
@@ -32,7 +32,7 @@ type Helpers = { groups: (codes: string[]) => PrefixGroup[] };
 
 const ymd = (d: Date) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 
-/** 세트코드 여러 건의 구성품·단가·재고·판매량(CMS)과 이름·가격·재고(스타일코리안)를 한 번에 읽는다 */
+/** 번들코드 여러 건의 구성품·단가·재고·판매량(CMS)과 이름·가격·재고(스타일코리안)를 한 번에 읽는다 */
 export function marginRaw(codes: string[]): Promise<MarginRaw | Fail> {
   const now = new Date();
   const args: Args = { cms: env.cms, sk: env.sk, codes, skWh: SK_WH, opoWh: OPO_WH, sdt: ymd(new Date(now.getTime() - SALES_DAYS * 864e5)), edt: ymd(now) };
@@ -79,7 +79,7 @@ export function marginRaw(codes: string[]): Promise<MarginRaw | Fail> {
             Promise.all(a.all.map((c) => get("/ImsApi/api/get/report/sales/seq-prod?" + q({ ...pBase, prod_cd: c })))),
           ]);
           if (login) return { error: "CMS_LOGIN_REQUIRED" as const };
-          const stock: Record<string, { ucost: number; skAvail: number; opoAvail: number }> = {};
+          const stock: Record<string, { ucost: number; known: boolean; skAvail: number; opoAvail: number }> = {}; // known=false: 재고 리포트에 행이 없어 평균단가를 모름. 행이 있고 0원이면 FOC
           for (let i = 0; i < a.groups.length; i++) {
             const g = a.groups[i] as { prefix: string; codes: string[] };
             const [tot, skw, opo] = st[i] ?? [];
@@ -87,7 +87,7 @@ export function marginRaw(codes: string[]): Promise<MarginRaw | Fail> {
             const sum = (j: { Data?: Record<string, unknown>[] } | null | undefined, c: string) => (j?.Data ?? []).filter((x) => same(x, c)).reduce((s, x) => s + (Number(x.avail_qty) || 0), 0);
             for (const c of g.codes) {
               const a0 = (tot?.Data ?? []).find((x) => same(x, c));
-              stock[c] = { ucost: a0 ? Number(a0.stock_ucost) || 0 : 0, skAvail: sum(skw, c), opoAvail: sum(opo, c) };
+              stock[c] = { ucost: a0 ? Number(a0.stock_ucost) || 0 : 0, known: !!a0 && a0.stock_ucost != null, skAvail: sum(skw, c), opoAvail: sum(opo, c) };
             }
           }
           const sales: Record<string, number> = {};

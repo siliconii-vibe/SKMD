@@ -25,6 +25,9 @@ export type SkItem = {
   avail?: number | null | undefined;
 };
 
+/** 스타일코리안 어드민에 없어 건너뛴 구성품 (CMS 값만 있다) */
+export type MissingPart = { code: string; qty: number; weight?: string | number | null | undefined; name?: string | undefined };
+
 /** 번들을 만들 구성품 (코드·수량·CMS 중량 + 스타일코리안 값) */
 export type BundlePart = { code: string; qty: number; weight?: string | number | null | undefined; sk: SkItem };
 
@@ -58,6 +61,8 @@ export type BundleDraft = {
   desc: string;
   links: string[];
   linkError?: string;
+  /** 구성품 일부가 스타일코리안 어드민에 없어 가격 등을 비운 초안 (시험 입력만 가능, 실제 등록 불가) */
+  partial?: boolean;
   fields: BundleFields;
 };
 
@@ -65,6 +70,8 @@ export type BundleDraft = {
 export type ProductRow = {
   prod_cd: string; prod_nm: string; prod_gbn: string; mnuf_nm: string; bar_code: string; brand_nm: string;
   line_nm: string; class1_nm: string; class2_nm: string; price: string; use_yn: string; rgst_user: string;
+  /** 생성일자 YYYY-MM-DD (CMS 목록 응답에 없어 서버가 등록일 필터로 채운다. 못 찾으면 빈 문자열) */
+  rgst_date?: string;
 };
 export type ProductsResponse = {
   rows: ProductRow[]; total: number; page: number; pages: number; size: number; scanned: number; full: boolean; capped: boolean; canMore: boolean;
@@ -105,7 +112,23 @@ export type BundleResponse = {
   dry?: boolean; descImgs?: number; form?: BundleForm; clicked?: boolean; id?: string;
   /** 미리보기용: 상품설명 HTML 과 구성품(코드·수량·CMS 중량) */
   desc?: string; parts?: { code: string; qty: number; weight: string }[];
+  /** 스타일코리안 어드민에 없어 건너뛴 구성품 코드 */
+  missing?: string[];
 };
+
+/** 번들 현황판 1행: 입력한 단일 상품이 구성품으로 들어간 어드민(스타일코리안) 번들상품 */
+export type BoardRow = {
+  sku: string; name: string; itId: string; shop: string; thumb: string; cat1: string; cat2: string;
+  price: number | null; msrp: number | null; pct: number | null; avail: number | null; total: number | null; hold: number | null;
+  sale: boolean; show: boolean; manual: boolean; soldout: boolean;
+  /** 그 번들에 이 상품이 몇 개 들어 있는지 / 번들의 구성품 종류 수 (CMS) */
+  qty: number; cmps_cnt: number;
+};
+export type BoardJobState =
+  | { state: "none" }
+  | { state: "running"; code: string; phase: string; done: number; total: number }
+  | { state: "done"; code: string; sub: { name: string; gbn: string; inSk: boolean }; cmsSets: number; rows: BoardRow[]; missing: string[] }
+  | { state: "error"; code: string; err: ErrorCode };
 
 export type PromoResponse = { id: string; before: string; after: string; saved: false };
 export type BrandsResponse = { rows: { nm: string }[] };
@@ -115,6 +138,8 @@ export type JobView = {
   id: string; kind: "bundle"; cd: string; submit: boolean;
   /** 등록 작업이 근거로 삼은 미리보기 작업 id (등록은 성공한 미리보기가 있어야만 시작된다) */
   previewOf?: string | undefined; hasThumb?: boolean | undefined;
+  /** 무컨펌 등록: 사용자가 [무컨펌]을 직접 켜고 요청해 미리보기·확인창 없이 시작한 실제 등록 (개발지침 §3 예외) */
+  noConfirm?: boolean | undefined;
   state: "running" | "done" | "error"; phase: string; startedAt: number; endedAt: number | null;
   summary: string | null; error: { code: ErrorCode | "INTERRUPTED"; message: string } | null; result: BundleResponse | null;
 };

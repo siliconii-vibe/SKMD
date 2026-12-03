@@ -1,5 +1,5 @@
 #!/bin/sh
-# 번들메이커 실행 (macOS/Linux). 서버 PC(윈도우)에서는 start.cmd 를 쓴다.
+# SK MD 업무포털 실행 (macOS/Linux). 서버 PC(윈도우)에서는 start.cmd 를 쓴다.
 # 앱은 http://127.0.0.1:4310 에만 열린다. 종료: Ctrl+C (백그라운드 실행 시 ./stop.sh)
 cd "$(dirname "$0")" || exit 1
 mkdir -p logs

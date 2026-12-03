@@ -1,6 +1,6 @@
 "use client";
 import * as Popover from "@radix-ui/react-popover";
-import { Columns3, Copy, Download, ListChecks, RotateCcw, Square } from "lucide-react";
+import { ChevronsDownUp, Columns3, Copy, Download, ListChecks, RotateCcw, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/inputs";
 import { cn } from "@/lib/utils";
@@ -15,6 +15,8 @@ type Props = {
   filter: FilterKey; onFilter: (f: FilterKey) => void; chips: Chip[];
   query: string; onQuery: (q: string) => void; sort: SortKey; onSort: (s: SortKey) => void;
   onCopy: () => void; onDownload: () => void; exporting: boolean; onResetCols: () => void;
+  /** 펼쳐 둔 행이 있을 때만: 모두 접기 */
+  onCollapseAll?: (() => void) | undefined;
   /** 전체조회 결과일 때: 전체 계산 */
   calc?: { running: boolean; onToggle: () => void } | undefined;
 };
@@ -37,6 +39,7 @@ export function ResultTools(p: Props) {
         <Select sm aria-label="정렬" value={p.sort} onChange={(e) => p.onSort(e.target.value as SortKey)}>
           {SORTS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </Select>
+        {p.onCollapseAll && <Button size="sm" variant="ghost" title="펼쳐 둔 행을 모두 접습니다" onClick={p.onCollapseAll}><ChevronsDownUp size={13} aria-hidden />모두 접기</Button>}
         {p.calc && (
           <Button size="sm" variant="secondary" title="전체조회로 들어온 번들의 공급가·마진을 차례로 계산합니다" onClick={p.calc.onToggle}>
             {p.calc.running ? <Square size={13} aria-hidden /> : <ListChecks size={13} aria-hidden />}{p.calc.running ? "계산 중지" : "전체 계산"}

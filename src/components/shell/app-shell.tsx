@@ -14,9 +14,9 @@ import { useMedia } from "@/hooks/use-media";
 function Logo() {
   // 5.23 로고: 이미지 없이 글자 워드마크 — 회사명(브랜드 색) + 제품명(본문색), 같은 폰트
   return (
-    <Link href="/" aria-label="번들메이커 홈" className="inline-flex items-baseline gap-1 text-2xl leading-none font-bold text-text no-underline select-none">
-      <span className="text-brand">SKMD</span>
-      <span>번들메이커</span>
+    <Link href="/" aria-label="SK MD 업무포털 홈" className="inline-flex items-baseline gap-1 text-2xl leading-none font-bold text-text no-underline select-none">
+      <span className="text-brand">SK MD</span>
+      <span>업무포털</span>
     </Link>
   );
 }
@@ -27,6 +27,15 @@ function SideNav({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
   return (
     <nav aria-label="메뉴" className="flex flex-col gap-0.5">
       {NAV.map((n) => {
+        if (n.group) { // 묶음 이름표: 클릭하지 않는 제목
+          const G = n.icon;
+          return (
+            <div key={n.href} role="presentation" {...(collapsed ? { title: n.title } : {})} className={cn("mt-1 flex items-center gap-2.5 px-3 py-[7px] text-sm font-semibold text-text select-none", collapsed && "justify-center px-0")}>
+              <span className={cn("inline-flex size-[26px] shrink-0 items-center justify-center", TONE_TEXT[n.tone])}><G size={22} aria-hidden /></span>
+              {!collapsed && <span className="min-w-0 flex-1 truncate">{n.title}</span>}
+            </div>
+          );
+        }
         const on = isActive(n.href) || (n.href === "/admin" && path.startsWith("/detail"));
         const Icon = n.icon;
         return (
@@ -35,6 +44,7 @@ function SideNav({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
               "relative flex items-center gap-2.5 rounded-rail px-3 py-[7px] text-sm text-text-2 no-underline transition-colors duration-(--dur-fast) hover:bg-row-hover hover:text-text focus-visible:bg-row-hover focus-visible:shadow-[0_0_0_2px_var(--color-focus-ring)] focus-visible:outline-none",
               on && "bg-nav-active font-semibold text-nav-active-text hover:bg-nav-active",
               on && "before:absolute before:top-1/5 before:bottom-1/5 before:left-0 before:w-[3px] before:rounded-pill before:bg-nav-active-bar before:content-['']",
+              n.child && !collapsed && "pl-8", // 번들메이커 아래 메뉴는 한 단계 들여 쓴다
               collapsed && "justify-center px-0",
             )}>
             <span className={cn("inline-flex size-[26px] shrink-0 items-center justify-center", TONE_TEXT[n.tone])}><Icon size={22} aria-hidden /></span>

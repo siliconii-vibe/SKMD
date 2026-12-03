@@ -2,7 +2,7 @@
   "name": "skmd-bundle-maker",
   "private": true,
   "version": "4.0.0",
-  "description": "번들메이커 (SKMD) - 운영자 모드: Aside + Next.js",
+  "description": "SK MD 업무포털 - 운영자 모드: Aside + Next.js",
   "engines": {
     "node": ">=20"
   },

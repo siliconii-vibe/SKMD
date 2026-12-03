@@ -17,8 +17,8 @@ const pretendard = localFont({
 });
 
 export const metadata: Metadata = {
-  title: { default: "번들메이커", template: "%s · 번들메이커" },
-  description: "CMS 세트상품을 읽어 스타일코리안 어드민에 번들을 만드는 사내 도구",
+  title: { default: "SK MD 업무포털", template: "%s · SK MD 업무포털" },
+  description: "CMS 번들상품을 읽어 스타일코리안 어드민에 번들을 만드는 사내 도구",
 };
 
 // 첫 화면이 그려지기 전에 저장된 테마를 적용한다 (번쩍임 금지). 저장값이 없으면 OS 밝기를 따른다.

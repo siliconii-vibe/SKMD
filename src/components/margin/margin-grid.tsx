@@ -1,20 +1,22 @@
 "use client";
 import * as React from "react";
-import { CircleAlert } from "lucide-react";
+import { ChevronDown, ChevronRight, CircleAlert } from "lucide-react";
 import { EmptyState, InfoHint, Skeleton } from "@/components/ui/misc";
 import { Pagination } from "@/components/ui/pagination";
 import { cn, fmtInt } from "@/lib/utils";
 import { calcRow, NUM_COLS, type CalcCtx, type Col } from "./margin-calc";
 import { hasMissingCost, hasNoIdeal, isLoss } from "./margin-stats";
 import { BrandEditor, DealToggle, MarginValue, PromoEditor, pct } from "./margin-parts";
+import { ExpandedRow } from "./margin-expand";
 import { PAGE_SIZE, type Entry, type Row } from "./margin-types";
 import { selectionClip } from "./table-export";
 
 type Props = {
-  /** 지금 쪽에서 보여 줄 세트코드(필터·정렬 적용 뒤)와 전체 건수 */
+  /** 지금 쪽에서 보여 줄 번들코드(필터·정렬 적용 뒤)와 전체 건수 */
   view: string[]; total: number; data: Record<string, Entry>; page: number; pages: number; onPage: (p: number) => void;
   cols: Col[]; ctx: CalcCtx; siteLabel: string; useBrand: boolean;
-  selected: string | null; onSelect: (cd: string | null) => void;
+  /** 펼쳐 둔 행(엑셀의 행 그룹 펼치기처럼 행 아래로 구성품이 열린다) */
+  open: ReadonlySet<string>; onToggle: (cd: string) => void; onFill: (cd: string) => void;
   onDeal: (sku: string) => void; onPromo: (sku: string, v: number | null) => void; onBrand: (sku: string, v: number | null) => void;
   onMoveCol: (id: string, to: string, after: boolean) => void;
   className?: string;
@@ -58,13 +60,13 @@ function cellsOf(row: Row, ctx: CalcCtx, p: Pick<Props, "onDeal" | "onPromo" | "
   };
 }
 
-/** 데이터 그리드: 고정 머리글 · 고정 첫 열 · 행 선택(오른쪽 상세) · ↑↓ 이동 · 열 끌어서 순서 바꾸기 */
+/** 데이터 그리드: 고정 머리글 · 고정 첫 열 · 행 펼침(▸/▾, 아래로 구성품) · ↑↓ 이동 · 열 끌어서 순서 바꾸기 */
 export function MarginGrid(p: Props) {
   const wrap = React.useRef<HTMLDivElement>(null);
   const [drag, setDrag] = React.useState<string | null>(null);
   const [mark, setMark] = React.useState<{ id: string; after: boolean } | null>(null);
   const order: string[] = p.cols.map((c) => c.id);
-  const tabRow = p.selected && p.view.includes(p.selected) ? p.selected : p.view[0];
+  const tabRow = p.view[0];
 
   const isAfter = (e: React.DragEvent<HTMLElement>) => { const r = e.currentTarget.getBoundingClientRect(); return e.clientX > r.left + r.width / 2; };
   const moveByKey = (e: React.KeyboardEvent, id: string) => {
@@ -76,19 +78,19 @@ export function MarginGrid(p: Props) {
     setTimeout(() => wrap.current?.querySelector<HTMLElement>(`th[data-col="${id}"]`)?.focus(), 0);
   };
 
-  /** 행에서: ↑↓ 이동(상세가 열려 있으면 따라간다) · Enter/Space 상세 · Esc 닫기 */
+  /** 행에서: ↑↓ 이동 · Enter/Space 펼치기·접기 · Esc 접기 */
   const rowKey = (e: React.KeyboardEvent<HTMLTableRowElement>, cd: string) => {
     if (e.target !== e.currentTarget) return; // 칸 안의 입력·버튼은 건드리지 않는다
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      const next = (e.key === "ArrowDown" ? e.currentTarget.nextElementSibling : e.currentTarget.previousElementSibling) as HTMLElement | null;
-      if (!next?.dataset["sku"]) return;
-      next.focus();
-      if (p.selected) p.onSelect(next.dataset["sku"]);
+      const step = (n: Element | null) => (e.key === "ArrowDown" ? n?.nextElementSibling : n?.previousElementSibling) as HTMLElement | null | undefined;
+      let next = step(e.currentTarget);
+      while (next && !next.dataset["sku"]) next = step(next); // 펼친 구성품 줄은 건너뛴다
+      next?.focus();
     } else if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault(); p.onSelect(cd);
-    } else if (e.key === "Escape" && p.selected) {
-      p.onSelect(null);
+      e.preventDefault(); p.onToggle(cd);
+    } else if (e.key === "Escape" && p.open.has(cd)) {
+      p.onToggle(cd);
     }
   };
 
@@ -130,35 +132,44 @@ export function MarginGrid(p: Props) {
           <tbody>
             {p.view.map((cd, idx) => {
               const e = p.data[cd];
-              const sel = p.selected === cd;
+              const isOpen = p.open.has(cd);
               // 막 채워진 행이 부드럽게 나타나도록 상태가 바뀌면 새로 그린다 (묶음 안에서 위에서부터 차례로)
               const fade = { animationDelay: `calc(var(--dur-stagger) * ${idx % 10})` };
               const rowProps = {
-                "data-sku": cd, tabIndex: tabRow === cd ? 0 : -1, "aria-selected": sel, onKeyDown: (ev: React.KeyboardEvent<HTMLTableRowElement>) => rowKey(ev, cd),
+                "data-sku": cd, tabIndex: tabRow === cd ? 0 : -1, "aria-expanded": isOpen, onKeyDown: (ev: React.KeyboardEvent<HTMLTableRowElement>) => rowKey(ev, cd),
               };
               if (e?.status === "ok") {
                 const c = calcRow(p.ctx, e.row);
-                const bar = sel ? BAR.sel : isLoss(c.margin) ? BAR.loss : hasMissingCost(e.row) || hasNoIdeal(e.row) ? BAR.warn : "";
+                const bar = isOpen ? BAR.sel : isLoss(c.margin) ? BAR.loss : hasMissingCost(e.row) || hasNoIdeal(e.row) ? BAR.warn : "";
                 const cells = cellsOf(e.row, p.ctx, p);
+                const chev = isOpen ? <ChevronDown size={14} className="mr-1 inline shrink-0 text-muted" aria-hidden /> : <ChevronRight size={14} className="mr-1 inline shrink-0 text-muted" aria-hidden />;
                 return (
-                  <tr key={cd + ":ok"} {...rowProps} style={fade}
-                    onClick={(ev) => { if (ev.target instanceof Element && ev.target.closest("button,input,select")) return; p.onSelect(sel ? null : cd); }}
-                    className={cn("fade-in group cursor-pointer bg-surface transition-colors duration-(--dur-fast) hover:bg-row-hover focus-visible:outline-offset-[-2px]", sel && "bg-surface-2 hover:bg-row-hover")}>
-                    {p.cols.map((col, i) => (
-                      <td key={col.id} data-col={col.id}
-                        className={cn(td, NUM_COLS.has(col.id) && "text-right", i === 0 && cn("sticky left-0 bg-inherit", bar), sel && "font-semibold")}>{cells[col.id]}</td>
-                    ))}
-                  </tr>
+                  <React.Fragment key={cd + ":ok"}>
+                    <tr {...rowProps} style={fade}
+                      onClick={(ev) => { if (ev.target instanceof Element && ev.target.closest("button,input,select")) return; p.onToggle(cd); }}
+                      className={cn("fade-in group cursor-pointer bg-surface transition-colors duration-(--dur-fast) hover:bg-row-hover focus-visible:outline-offset-[-2px]", isOpen && "bg-surface-2 hover:bg-row-hover")}>
+                      {p.cols.map((col, i) => (
+                        <td key={col.id} data-col={col.id}
+                          className={cn(td, NUM_COLS.has(col.id) && "text-right", i === 0 && cn("sticky left-0 bg-inherit", bar), isOpen && "font-semibold")}>
+                          {i === 0 ? <span className="flex items-center">{chev}<span className="min-w-0 flex-1">{cells[col.id]}</span></span> : cells[col.id]}
+                        </td>
+                      ))}
+                    </tr>
+                    {isOpen && (
+                      <tr className="bg-surface-2">
+                        <td colSpan={p.cols.length} className="border-b border-border p-0 whitespace-normal"><ExpandedRow row={e.row} onFill={p.onFill} /></td>
+                      </tr>
+                    )}
+                  </React.Fragment>
                 );
               }
               const failed = e?.status === "error";
               return (
                 <tr key={cd + (failed ? ":err" : ":wait")} {...rowProps} style={failed ? fade : undefined}
-                  onClick={() => p.onSelect(sel ? null : cd)}
-                  className={cn("group cursor-pointer bg-surface hover:bg-row-hover focus-visible:outline-offset-[-2px]", failed && "fade-in bg-danger-soft", sel && "bg-surface-2")}>
+                  className={cn("group bg-surface hover:bg-row-hover focus-visible:outline-offset-[-2px]", failed && "fade-in bg-danger-soft")}>
                   {failed ? (
                     <>
-                      <td className={cn(td, "sticky left-0 bg-inherit font-mono text-xs", sel ? BAR.sel : BAR.loss)} data-col="sku">{cd}</td>
+                      <td className={cn(td, "sticky left-0 bg-inherit font-mono text-xs", BAR.loss)} data-col="sku">{cd}</td>
                       <td className={cn(td, "text-danger")} data-col="name" colSpan={Math.max(1, p.cols.length - 1)}>
                         <span className="inline-flex items-center gap-2"><CircleAlert size={14} aria-hidden /><b className="font-semibold">불러오지 못했습니다</b><span>{e.message}</span></span>
                       </td>

@@ -1,7 +1,7 @@
 // 오류 코드와 사용자용 문구
 const ERROR_CODES = [
   "TIMEOUT", "BROWSER", "ASIDE_FAILED", "ASIDE_ERROR", "QUEUE_FULL", "NOT_FOUND", "CMS_ERROR", "BUSY",
-  "CMPS_NONE", "CMPS_QTY", "THUMB", "SK_DUP", "SK_FILL", "SK_SOURCE", "SK_UNCONFIRMED", "SK_NONE", "SK_MANY", "SK_TIMEOUT",
+  "CMPS_NONE", "CMPS_QTY", "THUMB", "SK_DUP", "SK_PARTIAL", "SK_FILL", "SK_SOURCE", "SK_UNCONFIRMED", "SK_NONE", "SK_MANY", "SK_TIMEOUT",
   "CMS_LOGIN_REQUIRED", "SK_LOGIN_REQUIRED", "ASIDE_DOWN", "ASIDE_LOGIN_REQUIRED", "ASIDE_APP_NOT_FOUND",
   "REGISTER_BLOCKED", "BAD_REQUEST", "FORBIDDEN",
 ] as const;
@@ -21,6 +21,7 @@ export const ERR: Record<ErrorCode, string> = {
   CMPS_QTY: "구성 수량이 올바르지 않습니다.",
   THUMB: "번들 썸네일을 만들지 못해 등록하지 않았습니다.",
   SK_DUP: "스타일코리안에 이미 있는 SKU라 등록하지 않았습니다.",
+  SK_PARTIAL: "구성품이 스타일코리안 어드민에 없어 실제 등록은 하지 않았습니다(시험 입력만 가능).",
   SK_FILL: "입력되지 않은 항목이 있어 등록하지 않았습니다.",
   SK_SOURCE: "구성상품의 필수 값이 비어 등록하지 않았습니다.",
   SK_UNCONFIRMED: "등록을 눌렀지만 완료를 확인하지 못했습니다. 다시 누르기 전에 스타일코리안 어드민 상품 목록을 확인해주세요.",

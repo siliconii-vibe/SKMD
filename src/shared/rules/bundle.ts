@@ -1,5 +1,5 @@
 // 구성상품들 → 번들 등록 값 계산 (기존 bundle.js 에서 그대로 옮김 — 비즈니스 규칙은 바꾸지 않는다)
-import type { BundleDraft, BundlePart, StockInfo, StockResult, StockRow } from "../types";
+import type { BundleDraft, BundlePart, MissingPart, StockInfo, StockResult, StockRow } from "../types";
 
 const PRODUCT_URL = "https://www.stylekorean.com/product/";
 const GIFT_CATEGORY = "Skincare › Moisturizer › Special Gift Sets"; // 구성품 분류가 서로 다를 때
@@ -17,8 +17,8 @@ const same = (a: string[]) => a.every((x) => x === a[0]);
 /**
  * 번들 재고 산정 (SK-WH 가용재고 + 최근 14일 온라인 판매수량 기준. 프로모션은 보통 7일이라 14일이면 충분)
  *  1) 구성품마다 최근 14일 판매량이 한꺼번에 나간다고 보고 가용재고에서 먼저 뺀다 (DEMAND_BUFFER로 배수 조절, 현재 1배)
- *  2) 남은 수량 ÷ 세트당 구성 수량 = 그 구성품이 받쳐줄 수 있는 세트 수, 그중 가장 작은 값이 기준
- *  3) 기준의 80%만 재고로 입력(내림). 단, 원래 가용재고 기준 세트 수의 80%를 넘을 수 없다.
+ *  2) 남은 수량 ÷ 번들당 구성 수량 = 그 구성품이 받쳐줄 수 있는 번들 수, 그중 가장 작은 값이 기준
+ *  3) 기준의 80%만 재고로 입력(내림). 단, 원래 가용재고 기준 번들 수의 80%를 넘을 수 없다.
  */
 const DEMAND_BUFFER = 1;
 const SAFETY = 0.8;
@@ -41,7 +41,12 @@ export function stock(parts: { code: string; qty: number }[], info: StockInfo): 
   return { qty, cap: rawMin, by: low.code, rows, warn };
 }
 
-export function build(cd: string, parts: BundlePart[]): BundleDraft {
+/**
+ * 번들 등록 값 계산. missing = 스타일코리안 어드민에 없는 구성품: 중단하지 않고 건너뛰며 경고로 남긴다.
+ *  가격(판매가·시중가)은 부분합이 되므로 비우고(과소 등록 방지), 부피중량도 비운다. 무게는 누락분을 CMS 중량으로 더한다.
+ *  분류는 고정 분류, 설명 헤더·링크·사양·성분은 찾은 구성품만. 이 경우 초안은 partial 이라 실제 등록할 수 없다.
+ */
+export function build(cd: string, parts: BundlePart[], missing: MissingPart[] = []): BundleDraft {
   const warn: string[] = [];
   const sum = (f: (p: BundlePart) => number | null): number | "" => {
     let t = 0;
@@ -54,18 +59,28 @@ export function build(cd: string, parts: BundlePart[]): BundleDraft {
   };
   const brands = parts.map((p) => p.sk.brandIdx);
   const brand = same(brands.map((b) => b.toLowerCase())) ? (brands[0] ?? "") : "STYLEKOREAN";
-  const weight = sum((p) => num(p.sk.s2_weight) ?? num(p.weight));
-  const measure = sum((p) => num(p.sk.s2_prod_measure));
+  let weight = sum((p) => num(p.sk.s2_weight) ?? num(p.weight));
+  let measure = sum((p) => num(p.sk.s2_prod_measure));
+  if (missing.length) {
+    const w2 = missing.reduce<number | null>((t, m) => { const w = num(m.weight); return t === null || w === null ? null : t + w * m.qty; }, 0);
+    weight = weight === "" || w2 === null ? "" : Math.round((weight + w2) * 1000) / 1000;
+    measure = "";
+  }
   if (weight === "") warn.push("무게가 없는 구성상품이 있어 무게를 비웠습니다.");
-  if (measure === "") warn.push("부피중량이 없는 구성상품이 있어 부피중량을 비웠습니다.");
+  if (measure === "" && !missing.length) warn.push("부피중량이 없는 구성상품이 있어 부피중량을 비웠습니다.");
   const price = sum((p) => num(p.sk.it_price));
   void price;
-  const cust = sum((p) => num(p.sk.it_cust_price));
-  if (cust === "") warn.push("시중가를 계산하지 못했습니다. (할인율 0% 등록에는 시중가가 필요합니다)");
+  let cust = sum((p) => num(p.sk.it_cust_price));
+  if (missing.length) {
+    cust = "";
+    warn.push("판매가·시중가·부피중량은 구성품 누락으로 계산하지 못해 비워 두었습니다. 어드민 화면에서 직접 입력하세요.");
+  } else if (cust === "") warn.push("시중가를 계산하지 못했습니다. (할인율 0% 등록에는 시중가가 필요합니다)");
   const stockV: number | "" = "";
   const sellable: number | "" = ""; // 재고는 stock() 에서 CMS 기준으로 따로 산정
   // 상품분류: 구성품이 모두 같으면 그 분류, 다르면 고정 분류
-  const category = same(parts.map((p) => p.sk.ca_id3)) ? (parts[0]?.sk.ca_id3 ?? "") : GIFT_CATEGORY;
+  const category = !missing.length && same(parts.map((p) => p.sk.ca_id3)) ? (parts[0]?.sk.ca_id3 ?? "") : GIFT_CATEGORY; // 누락 구성품의 분류를 모르므로 고정 분류
+  for (const m of missing) warn.push(`구성품 ${m.code}(${m.name ?? ""})가 스타일코리안 어드민에 없어 상품상세를 붙여넣지 못했습니다. 그 구성품의 링크·사양·사용법·성분·썸네일 이미지도 반영되지 않았습니다.`);
+  if (missing.length) warn.push("분류는 고정 분류로 두었고, 브랜드·HS/HTS 코드는 찾은 구성품 기준입니다. 어드민 화면에서 확인하세요.");
   for (const [k, l] of [["hs_code", "HS Code"], ["hts_code", "HTS Code"]] as const) {
     if (!same(parts.map((p) => p.sk[k]))) warn.push(`${l}가 달라 첫 상품 값을 썼습니다.`);
   }
@@ -78,13 +93,14 @@ export function build(cd: string, parts: BundlePart[]): BundleDraft {
     s2_product_code: cd, s2_weight: "", s2_prod_measure: "", hs_code: "", hts_code: "", specifications: "", how_to_use: "", key_ingredients: "", ingredients: "",
     it_price: "", it_cust_price: "", it_stock_qty: "",
   };
-  if (bad) return { warn, brand, stock: stockV, sellable, category, desc: "", links: [], linkError: bad.name, fields: empty };
+  const partial = missing.length > 0;
+  if (bad) return { warn, brand, stock: stockV, sellable, category, desc: "", links: [], linkError: bad.name, partial, fields: empty };
   const head =
     "<p><strong>This Bundle Includes:</strong></p>" +
     parts.map((p, i) => `<p>${esc(links[i]?.name ?? "")}${p.qty > 1 ? ` (x${p.qty})` : ""} → <a href="${PRODUCT_URL}${links[i]?.id ?? ""}">Learn More</a></p>`).join("");
   const firstPart = parts[0];
   return {
-    warn, brand, stock: stockV, sellable, category,
+    warn, brand, stock: stockV, sellable, category, partial,
     links: links.map((l) => PRODUCT_URL + l.id),
     desc: head + parts.map((p) => p.sk.desc).join(""),
     fields: {

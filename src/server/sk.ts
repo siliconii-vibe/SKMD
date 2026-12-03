@@ -32,6 +32,53 @@ export function find(code: string): Promise<z.infer<typeof findSchema> | Fail> {
   });
 }
 
+const boardRowSchema = z.object({
+  sku: z.string(), name: z.string(), itId: z.string(), shop: z.string(), thumb: z.string(), cat1: z.string(), cat2: z.string(),
+  price: z.number().nullable(), msrp: z.number().nullable(), pct: z.number().nullable(), avail: z.number().nullable(), total: z.number().nullable(), hold: z.number().nullable(),
+  sale: z.boolean(), show: z.boolean(), manual: z.boolean(), soldout: z.boolean(),
+});
+const detailManySchema = z.object({ rows: z.record(z.string(), boardRowSchema.nullable()) });
+export type SkListRow = z.infer<typeof boardRowSchema>;
+
+/**
+ * 스타일코리안 어드민의 상품 목록 API(/admin/api/v2/admin/products?search=)를 같은 출처의 API 전용 탭에서 직접 불러, SKU가 정확히 일치하는 상품의 표시값을 읽는다. 읽기 전용.
+ * 화면을 띄우지 않고 20개씩 동시에 부르므로 수십 건도 몇 초면 끝난다(예전 화면 방식은 코드당 3~5초씩 차례로). 어드민에 없으면 null.
+ */
+export function productsByCodes(codes: string[]): Promise<{ rows: Record<string, SkListRow | null> } | Fail> {
+  return runInTab({
+    url: "about:blank", noTab: true, args: { codes }, schema: detailManySchema, title: "스타일코리안 상품 조회 (API)",
+    job: async (_t, A) => {
+      const tab = await apiTab(SK, "/api/v2/admin/auth/me");
+      return tab.evaluate(async (codes: string[]) => {
+        const n = (v: unknown) => (typeof v === "number" ? v : v == null || v === "" ? null : Number(v));
+        const rows: Record<string, SkListRow | null> = {};
+        let login = false, bad = false;
+        for (let i = 0; i < codes.length; i += 20) {
+          await Promise.all(codes.slice(i, i + 20).map(async (code) => {
+            const r = await fetch("/admin/api/v2/admin/products?" + new URLSearchParams({ page: "1", limit: "100", search: code, searchField: "all" }).toString(), { credentials: "include" });
+            if (r.status === 401 || r.status === 403) { login = true; return; }
+            if (!r.ok) { bad = true; return; }
+            const j = (await r.json()) as { products?: Record<string, unknown>[] };
+            const p = (j.products ?? []).find((x) => String(x.sku ?? "").toLowerCase() === code.toLowerCase());
+            if (!p) { rows[code] = null; return; }
+            const imgs = Array.isArray(p.images) ? (p.images as { url?: unknown }[]) : [];
+            const sp = String(p.shopPath ?? "");
+            rows[code] = {
+              sku: String(p.sku), name: String(p.name ?? ""), itId: String(p.id ?? ""), shop: sp ? "https://www.stylekorean.com" + sp : "", thumb: String(imgs[0]?.url ?? ""),
+              cat1: String(p.subcategory2Name ?? ""), cat2: [p.categoryName, p.subcategoryName].filter(Boolean).join(" › "),
+              price: n(p.price), msrp: n(p.compareAtPrice), pct: n(p.discountRate), avail: n(p.availableStock), total: n(p.stock), hold: n(p.totalHoldQuantity),
+              sale: !!p.isOnSale, show: !!p.isDisplayed, manual: !!p.isManualStock, soldout: !!p.isSoldOut,
+            };
+          }));
+        }
+        if (login) return { error: "SK_LOGIN_REQUIRED" as const };
+        if (bad) return { error: "SK_TIMEOUT" as const };
+        return { rows };
+      }, A.codes);
+    },
+  });
+}
+
 const FIELDS = ["it_id", "it_stock_qty", "ca_id3", "s2_product_code", "s2_weight", "s2_prod_measure", "brandIdx", "it_name", "hs_code", "hts_code", "specifications", "how_to_use", "key_ingredients", "ingredients", "it_price", "it_cust_price"] as const;
 const readSchema = z.object({
   it_id: z.string(), it_stock_qty: z.string(), ca_id3: z.string(), s2_product_code: z.string(), s2_weight: z.string(), s2_prod_measure: z.string(), brandIdx: z.string(),
@@ -158,7 +205,7 @@ export function create(d: BundleDraft, thumb: Buffer, submit: boolean): Promise<
       // 등록 직전 화면의 실제 상태를 다시 읽어 함께 돌려준다: 판매 OFF·노출 OFF·수기재고 ON·재고 = 적정재고
       const form = { sale: await sw("판매", null), show: await sw("노출", null), manual: await sw("재고 수기 관리", null), stock: got.it_stock_qty ?? "", price: got.it_price ?? "", cust: got.it_cust_price ?? "", name: got.it_name ?? "", sku: got.s2_product_code ?? "", centered: ce.info };
       if (form.sale !== "false" || form.show !== "false" || form.manual !== "true") return { error: "SK_FILL" as const, detail: "판매·노출·수기재고 상태" };
-      if (!form.price || form.price !== form.cust) return { error: "SK_FILL" as const, detail: "할인율 0%(판매가=시중가)" };
+      if (!d.partial && (!form.price || form.price !== form.cust)) return { error: "SK_FILL" as const, detail: "할인율 0%(판매가=시중가)" }; // 구성품 누락(partial)이면 가격을 비워 두므로 건너뛴다
       if (A.submit !== true) return { dry: true as const, descImgs: cnt(got.desc ?? ""), form };
       const hit = await t.evaluate(() => { const b = [...document.querySelectorAll<HTMLButtonElement>("main button")].filter((x) => (x.textContent ?? "").trim() === "등록"); const b0 = b[0]; if (b.length !== 1 || !b0 || b0.disabled) return false; b0.click(); return true; });
       if (!hit) return { error: "SK_FILL" as const, detail: "등록 버튼" };

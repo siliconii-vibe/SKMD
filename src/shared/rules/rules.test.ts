@@ -22,6 +22,20 @@ describe("번들 값 계산 (기준 결과와 같다)", () => {
       expect(out.fields).toEqual(exp.fields);
     });
   }
+  it("구성품 누락: 가격·부피중량을 비우고 경고, 무게는 CMS 중량으로 합산, 고정 분류, partial", () => {
+    const [a, b] = fx.build1.in as unknown as BundlePart[];
+    if (!a || !b) throw new Error("fixture");
+    const out = build("T", [a], [{ code: b.code, qty: b.qty, weight: b.weight, name: "Item 2" }]);
+    expect(out.partial).toBe(true);
+    expect(out.fields.it_price).toBe("");
+    expect(out.fields.it_cust_price).toBe("");
+    expect(out.fields.s2_prod_measure).toBe("");
+    expect(out.fields.s2_weight).toBe(243); // A 80g×2 + B(CMS) 83g×1
+    expect(out.category).toBe("Skincare › Moisturizer › Special Gift Sets");
+    expect(out.warn.some((w) => w.includes("구성품 B(Item 2)가 스타일코리안 어드민에 없어 상품상세를 붙여넣지 못했습니다"))).toBe(true);
+    expect(out.desc.includes("Item 2")).toBe(false); // 없는 구성품은 설명 헤더·링크에 넣지 않는다
+    expect(build("T", [a, b]).partial).toBe(false);
+  });
   it("구성품 ID가 숫자가 아니면 linkError", () => {
     const parts = fx.build1.in as unknown as BundlePart[];
     const bad = parts.map((p, i) => (i === 0 ? { ...p, sk: { ...p.sk, it_id: "abc" } } : p));

@@ -7,7 +7,7 @@ import { Input, Segmented, Textarea } from "@/components/ui/inputs";
 import { Card } from "@/components/ui/misc";
 import { useToast } from "@/components/ui/toast";
 
-// 원클릭 번들만들기 — 구성품 상품코드를 입력해 목록을 만든다 (입력 방식 3가지). 기존 화면 그대로(목록 만들기까지).
+// 원클릭 번들생성 — 구성품 상품코드를 입력해 목록을 만든다 (입력 방식 3가지). 기존 화면 그대로(목록 만들기까지).
 const MODES = [
   { key: "one", label: "1SKU씩 입력하기", hint: "상품코드 1개를 입력하고 Enter 또는 [추가]를 누르세요.", ph: "예: HAHP03-MPSet3", split: /^$/ },
   { key: "col", label: "1열로 입력하기", hint: "한 줄에 상품코드 1개씩 입력(또는 엑셀 열 붙여넣기)한 뒤 [추가]를 누르세요.", ph: "HAHP03-MPSet3\nHAHC02-OSSET\nTKBCM11-LRC2", split: /\r?\n/ },
@@ -52,23 +52,23 @@ export function OneclickPage() {
 
   return (
     <>
-      <PageBar title="원클릭 번들만들기" back={{ href: "/", label: "홈으로" }} description="구성품 상품코드를 입력해 가상 번들(virtual bundle)을 만듭니다." />
+      <PageBar title="원클릭 번들생성" back={{ href: "/", label: "홈으로" }} description="구성품 상품코드를 입력해 가상 번들(virtual bundle)을 만듭니다." />
       <Page>
-        <Card className="max-w-3xl p-5">
+        <Card className="p-6">
           <label htmlFor="oc-code" className="mb-2 block text-base font-semibold">구성품 상품코드</label>
           <div className="mb-3"><Segmented label="입력 방식" value={mode} onChange={change} options={MODES.map((x) => ({ value: x.key, label: x.label }))} /></div>
           <p className="mb-3 text-sm text-muted">{m.hint}</p>
           <div className="flex flex-wrap items-start gap-2">
             {mode === "one"
               ? <Input id="oc-code" ref={(el) => { inputRef.current = el; }} value={text} placeholder={m.ph} autoComplete="off" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); push(); } }} className="flex-1" />
-              : <Textarea id="oc-code" ref={(el) => { inputRef.current = el; }} rows={6} value={text} placeholder={m.ph} autoComplete="off" onChange={(e) => setText(e.target.value)} className="min-w-0 flex-1 font-mono" />}
+              : <Textarea id="oc-code" ref={(el) => { inputRef.current = el; }} rows={12} value={text} placeholder={m.ph} autoComplete="off" onChange={(e) => setText(e.target.value)} className="min-w-0 flex-1 font-mono" />}
             <Button variant="primary" onClick={push}><Plus size={15} aria-hidden />추가</Button>
           </div>
           <div className="mt-5 mb-2 flex items-center justify-between text-sm">
             <span className="text-text-2">구성품 <b className="font-bold text-text tabular-nums">{codes.length}</b>개</span>
             {codes.length > 0 && <Button size="sm" variant="secondary" onClick={() => { setCodes([]); toast("입력한 상품코드를 모두 지웠습니다.", "success"); }}><Trash2 size={13} aria-hidden />전체 삭제</Button>}
           </div>
-          <ul className="flex flex-wrap gap-2">
+          <ul className="flex min-h-32 flex-wrap content-start gap-2 rounded-control border border-dashed border-border bg-surface-2 p-4">
             {codes.length === 0 && <li className="text-sm text-muted">아직 입력한 상품코드가 없습니다.</li>}
             {codes.map((c, i) => (
               <li key={c} className="inline-flex items-center gap-1 rounded-pill border border-border-strong bg-surface-2 py-1 pr-1 pl-3 text-sm">
