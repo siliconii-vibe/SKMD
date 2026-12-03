@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import * as Popover from "@radix-ui/react-popover";
 import { ChevronDown } from "lucide-react";
 import { ApiError, getSetJob, startSetJob } from "@/lib/api";
 import { ERR } from "@/shared/errors";
@@ -7,9 +8,7 @@ import type { SetJobRow } from "@/shared/types";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
 import { Segmented, ToggleGroup } from "@/components/ui/inputs";
-import { Card } from "@/components/ui/misc";
 import { useToast } from "@/components/ui/toast";
-import { cn } from "@/lib/utils";
 import { BrandCombo } from "./brand-combo";
 import { isMode, isSale, usePersisted, type QueryMode, type SaleSel } from "./use-persisted";
 
@@ -18,15 +17,14 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 type Props = { onJob: (rows: SetJobRow[]) => void; canCalc: boolean; calcRunning: boolean; onCalcAll: () => void };
 
-/** 세트코드 조회 카드: 스타일코리안 수기관리 Y ∩ CMS 세트상품을 한꺼번에 찾는다 */
-export function SetQueryCard({ onJob, canCalc, calcRunning, onCalcAll }: Props) {
+/** 세트코드 전체조회: 스타일코리안 수기관리 Y ∩ CMS 세트상품을 한꺼번에 찾는다. 명령 바 아래 한 줄에 놓이고, 진행 상황은 줄 끝에 한 문장으로 보인다 */
+export function SetQuery({ onJob, canCalc, calcRunning, onCalcAll }: Props) {
   const { toast } = useToast();
   const { lockFor } = useSession();
   const [mode, setMode] = usePersisted<QueryMode>("mg:mode", "all", isMode);
   const [sale, setSale] = usePersisted<SaleSel>("mg:sale", DEFAULT_SALE, isSale);
   const [brandSel, setBrandSel] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
-  const [expanded, setExpanded] = React.useState(false);
   const [prog, setProg] = React.useState("");
   const alive = React.useRef(true);
   const polling = React.useRef(false);
@@ -89,32 +87,30 @@ export function SetQueryCard({ onJob, canCalc, calcRunning, onCalcAll }: Props) 
   const summary = (mode === "brand" ? (brandSel ? `브랜드 ${brandSel}` : "브랜드별") : "전체") + " · 판매중 " + (sale.Y && sale.N ? "Y·N" : sale.Y ? "Y" : sale.N ? "N" : "없음");
 
   return (
-    <Card>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
-        <div className="min-w-0">
-          <h2 className="text-base font-semibold text-text">코드를 모르면 전체조회</h2>
-          <p className="text-xs text-muted">스타일코리안 수기관리 Y이면서 CMS 세트상품인 코드를 모두 찾습니다. <span className="font-semibold text-text-2">{summary}</span></p>
-        </div>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="ghost" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}><ChevronDown size={13} className={cn("transition-transform duration-(--dur-fast)", expanded && "rotate-180")} aria-hidden />조회 옵션</Button>
-          {canCalc && <Button size="sm" variant="outline" lockedReason={lockFor(["cms", "sk"])} onClick={onCalcAll}>{calcRunning ? "중지" : "전체 계산"}</Button>}
-          <Button size="sm" variant="secondary" loading={busy} lockedReason={runReason} onClick={() => void run()}>{mode === "brand" ? "브랜드 조회" : "세트코드 전체조회"}</Button>
-        </div>
-      </div>
-      {expanded && (
-        <div className="space-y-3 border-t border-border px-4 py-3">
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-            <Segmented<QueryMode> sm label="조회 방식" value={mode} onChange={setMode} options={[{ value: "all", label: "전체조회" }, { value: "brand", label: "브랜드별 조회" }]} />
-            {mode === "brand" && <BrandCombo selected={brandSel} onSelect={setBrandSel} />}
-            <div className="flex items-center gap-3">
-              <span className="text-sm font-semibold text-text">판매중</span>
-              <ToggleGroup sm label="판매중" items={(["Y", "N"] as const).map((v) => ({ key: v, label: v, on: sale[v], toggle: () => setSale({ ...sale, [v]: !sale[v] }) }))} />
-            </div>
-          </div>
-          <p className="text-xs text-muted">Y·N을 함께 누를 수 있고, 다시 누르면 해제됩니다. 판매중 Y는 어드민 상품관리에서 판매 ON인 상품입니다. 처음에는 몇 분 걸립니다.</p>
-        </div>
-      )}
-      {prog && <p role="status" aria-live="polite" className="border-t border-border px-4 py-2 text-sm text-text-2">{prog}</p>}
-    </Card>
+    <>
+      <span className="inline-flex items-center">
+        <Button size="sm" variant="secondary" className="rounded-r-none" loading={busy} lockedReason={runReason} title="스타일코리안 수기관리 Y이면서 CMS 세트상품인 코드를 모두 찾습니다" onClick={() => void run()}>{mode === "brand" ? "브랜드 조회" : "세트코드 전체조회"}</Button>
+        <Popover.Root>
+          <Popover.Trigger asChild>
+            <Button size="icon-sm" variant="secondary" className="-ml-px rounded-l-none" aria-label={`조회 옵션 (${summary})`} title={`조회 옵션: ${summary}`}><ChevronDown size={13} aria-hidden /></Button>
+          </Popover.Trigger>
+          <Popover.Portal>
+            <Popover.Content align="start" sideOffset={6} className="pop-in z-(--z-portal) w-[min(420px,100vw-32px)] space-y-3 rounded-card border border-border bg-surface p-4 shadow-pop">
+              <div className="text-sm font-semibold text-text">세트코드 전체조회 옵션</div>
+              <Segmented<QueryMode> sm label="조회 방식" value={mode} onChange={setMode} options={[{ value: "all", label: "전체조회" }, { value: "brand", label: "브랜드별 조회" }]} />
+              {mode === "brand" && <BrandCombo selected={brandSel} onSelect={setBrandSel} />}
+              <div className="flex items-center gap-3">
+                <span className="text-sm font-semibold text-text">판매중</span>
+                <ToggleGroup sm label="판매중" items={(["Y", "N"] as const).map((v) => ({ key: v, label: v, on: sale[v], toggle: () => setSale({ ...sale, [v]: !sale[v] }) }))} />
+              </div>
+              <p className="text-xs leading-[1.55] text-muted">Y·N을 함께 누를 수 있고, 다시 누르면 해제됩니다. 판매중 Y는 어드민 상품관리에서 판매 ON인 상품입니다. 처음에는 몇 분 걸립니다.</p>
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
+      </span>
+      <span className="text-xs text-muted">{summary}</span>
+      {canCalc && <Button size="sm" variant="outline" lockedReason={lockFor(["cms", "sk"])} onClick={onCalcAll}>{calcRunning ? "중지" : "전체 계산"}</Button>}
+      {prog && <p role="status" aria-live="polite" className="basis-full pt-1 text-xs text-text-2">{prog}</p>}
+    </>
   );
 }

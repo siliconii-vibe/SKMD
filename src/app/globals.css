@@ -174,10 +174,18 @@ svg { flex: none; }
 @keyframes pop-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 .pop-in { animation: pop-in var(--dur-fast) var(--ease-out); }
 
+/* 막 채워진 행·값이 부드럽게 나타난다 (번들 마진계산기 스트리밍) */
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+.fade-in { animation: fade-in var(--dur-slow) var(--ease-out) backwards; }
+
+/* 오른쪽 상세 패널 등장: 서랍과 같은 움직임 (DESIGN_TOKENS 5.14) */
+@keyframes slide-in { from { opacity: 0; transform: translateX(var(--space-6)); } to { opacity: 1; transform: none; } }
+.slide-in { animation: slide-in var(--dur-slow) var(--ease-out); }
+
 @media (prefers-reduced-motion: reduce) {
   .skel { animation: none; background-image: none; }
   .topbar-progress { animation: none; }
-  .toast-in, .pop-in { animation: none; }
+  .toast-in, .pop-in, .fade-in, .slide-in { animation: none; }
   .btn-spin { animation: none; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }

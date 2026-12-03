@@ -1,37 +1,62 @@
 "use client";
 import * as React from "react";
-import { CircleAlert } from "lucide-react";
+import { ClipboardPaste, FileSpreadsheet, ListTree, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, EmptyState, Num } from "@/components/ui/misc";
+import { Num } from "@/components/ui/misc";
 import { useToast } from "@/components/ui/toast";
 import { Page, PageBar } from "@/components/shell/page-bar";
 import { useSession } from "@/components/session-provider";
+import { useMedia } from "@/hooks/use-media";
+import { cn } from "@/lib/utils";
 import { buildColumns } from "./margin-calc";
-import { CodeInput } from "./code-input";
+import { CommandBar } from "./command-bar";
+import { MarginCards } from "./margin-cards";
+import { MarginDetail } from "./margin-detail";
+import { MarginGrid } from "./margin-grid";
+import { Kbd } from "./margin-parts";
 import { MarginSummary } from "./margin-summary";
-import { MarginTable } from "./margin-table";
-import { MarginToolbar } from "./margin-toolbar";
 import { PAGE_SIZE } from "./margin-types";
 import { computeStats, viewCodes, type FilterKey, type SortKey } from "./margin-stats";
-import { isNum, usePersisted } from "./use-persisted";
-import { SetQueryCard } from "./set-query-card";
+import { SetQuery } from "./set-query";
 import { SettingsBar } from "./settings-bar";
 import { copyTable, downloadXlsx, fmtCell, fullTable } from "./table-export";
 import { useMarginData } from "./use-margin-data";
 import { useMarginPrefs } from "./use-margin-prefs";
 
-/** 번들 마진계산기 화면 (/margin) */
+/** 표·상세가 화면 높이를 넘지 않게: 넘으면 안에서 스크롤한다 */
+const MAX_H = "max-h-[calc(100dvh-var(--topbar-h)-var(--pagebar-h)-var(--space-8))]";
+
+/** 어디서든 `/` 를 누르면 입력창으로 (다른 입력칸에 글을 쓰는 중에는 건드리지 않는다) */
+function useSlashFocus(ref: React.RefObject<HTMLTextAreaElement | null>) {
+  React.useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target;
+      if (t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      e.preventDefault();
+      ref.current?.focus();
+    };
+    document.addEventListener("keydown", on);
+    return () => document.removeEventListener("keydown", on);
+  }, [ref]);
+}
+
+/** 번들 마진계산기 화면 (/margin): 명령 바 → 요약 줄 → 데이터 그리드 + 오른쪽 상세 */
 export function MarginPage() {
   const { toast } = useToast();
   const { lockFor } = useSession();
   const pr = useMarginPrefs();
   const md = useMarginData();
+  const inputRef = React.useRef<HTMLTextAreaElement>(null);
   const [draft, setDraft] = React.useState<string[] | null>(null); // 입력창의 칩 (null 이면 지난번 저장값)
-  const [low, setLow] = usePersisted("mg:low", 15, isNum); // 마진 낮음 기준 %
   const [filter, setFilter] = React.useState<FilterKey>("all");
   const [query, setQuery] = React.useState("");
   const [sort, setSort] = React.useState<SortKey>("input");
   const [exporting, setExporting] = React.useState(false);
+  const [sel, setSel] = React.useState<string | null>(null);
+  const wide = useMedia("(min-width: 1024px)"); // 상세를 표 옆에 붙일 수 있는 폭
+  const table = useMedia("(min-width: 768px)"); // 그 아래는 카드 목록
+  useSlashFocus(inputRef);
 
   const cols = React.useMemo(() => buildColumns({ site: pr.site, useBrand: pr.useBrand, showIdeal: pr.showIdeal, colOrder: pr.colOrder }), [pr.site, pr.useBrand, pr.showIdeal, pr.colOrder]);
 
@@ -39,24 +64,27 @@ export function MarginPage() {
   const run = (codes: string[]) => {
     if (!codes.length) { toast("세트코드를 입력해 주세요.", "error"); return; }
     pr.setSavedCodes(codes);
-    setFilter("all"); setQuery("");
+    setFilter("all"); setQuery(""); setSel(null);
     void md.loadCodes(codes);
   };
 
-  const lowFrac = low / 100;
-  const stats = React.useMemo(() => computeStats(md.codes, md.data, pr.ctx, lowFrac), [md.codes, md.data, pr.ctx, lowFrac]);
+  const stats = React.useMemo(() => computeStats(md.codes, md.data, pr.ctx), [md.codes, md.data, pr.ctx]);
   const view = React.useMemo(
-    () => viewCodes(md.codes.slice((md.page - 1) * PAGE_SIZE, md.page * PAGE_SIZE), md.data, pr.ctx, { filter, query, sort, low: lowFrac }),
-    [md.codes, md.page, md.data, pr.ctx, filter, query, sort, lowFrac],
+    () => viewCodes(md.codes.slice((md.page - 1) * PAGE_SIZE, md.page * PAGE_SIZE), md.data, pr.ctx, { filter, query, sort }),
+    [md.codes, md.page, md.data, pr.ctx, filter, query, sort],
   );
   const failed = React.useMemo(() => md.codes.filter((c) => md.data[c]?.status === "error"), [md.codes, md.data]);
-  const done = stats.ok + stats.error;
+
+  const select = (cd: string | null) => { setSel(cd); if (cd) void md.fill(cd); };
+  const at = sel ? view.indexOf(sel) : -1;
+  const prevCd = at > 0 ? view[at - 1] : undefined;
+  const nextCd = at >= 0 ? view[at + 1] : undefined;
 
   const moveCol = (id: string, to: string, after: boolean) => {
     const order = cols.map((c) => c.id as string).filter((i) => i !== id);
-    let at = order.indexOf(to) + (after ? 1 : 0);
-    if (at < 0) at = order.length;
-    order.splice(at, 0, id);
+    let pos = order.indexOf(to) + (after ? 1 : 0);
+    if (pos < 0) pos = order.length;
+    order.splice(pos, 0, id);
     pr.setColOrder(order);
   };
   const setNum = (m: Record<string, number>, set: (v: Record<string, number>) => void) => (sku: string, v: number | null) => {
@@ -64,6 +92,9 @@ export function MarginPage() {
     if (v === null) delete next[sku]; else next[sku] = v;
     set(next);
   };
+  const onDeal = (sku: string) => pr.setDeal({ ...pr.deal, [sku]: !pr.deal[sku] });
+  const onPromo = setNum(pr.promo, pr.setPromo);
+  const onBrand = setNum(pr.brand, pr.setBrand);
 
   const copyAll = async () => {
     if (!md.codes.length) { toast("복사할 행이 없습니다.", "error"); return; }
@@ -82,65 +113,74 @@ export function MarginPage() {
     finally { setExporting(false); }
   };
 
+  const hasResult = md.codes.length > 0;
+  const bar = (
+    <CommandBar codes={list} onChange={setDraft} onRun={run} tone={(c) => (md.data[c]?.status === "error" ? "error" : "none")} onNote={(m) => toast(m, "info")}
+      inputRef={inputRef} compact={hasResult} loading={md.loading} lockedReason={lockFor(["cms", "sk"])}
+      footer={
+        <>
+          {list.length === 0
+            ? <Button size="sm" variant="ghost" onClick={() => { setDraft(["VTCM21-anniv2", "VTS24-bw2"]); inputRef.current?.focus(); }}>예시 넣기</Button>
+            : <Button size="sm" variant="ghost" onClick={() => { setDraft([]); inputRef.current?.focus(); }}>모두 지우기</Button>}
+          {list.length > 0 && <span className="text-xs text-muted"><Num>{list.length.toLocaleString()}</Num>개</span>}
+          <span aria-hidden className="mx-1 h-4 w-px bg-border-strong" />
+          <SetQuery onJob={md.applyJob} canCalc={md.jobLoaded} calcRunning={md.calcRunning} onCalcAll={() => void md.calcAll()} />
+        </>
+      } />
+  );
+
   return (
     <>
       <PageBar title="번들 마진계산기" back={{ href: "/", label: "홈으로" }}
-        description={<>번들 세트코드를 불러와 쿠폰적용가·공급가·마진을 계산합니다. 세트코드를 직접 넣거나 <b>세트코드 전체조회</b>로 한꺼번에 찾고, 행을 누르면 구성품 재고를 펼칩니다.</>}
-        facts={md.codes.length ? <span>세트코드 <Num>{md.codes.length.toLocaleString()}</Num>건</span> : undefined} />
-      <Page className="space-y-4">
-        <Card className="space-y-3 p-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <label htmlFor="mg-in" className="text-base font-semibold text-text">번들 세트코드</label>
-            <span className="text-sm text-muted tabular-nums">{list.length ? `${list.length.toLocaleString()}개` : ""}</span>
-            <div className="ml-auto flex items-center gap-2">
-              {list.length > 0 && <Button size="sm" variant="ghost" onClick={() => setDraft([])}>모두 지우기</Button>}
-              <SettingsBar site={pr.site} onSite={pr.setSite} useBrand={pr.useBrand} onUseBrand={pr.setUseBrand} brandAll={pr.brandAll} onBrandAll={pr.setBrandAll} showIdeal={pr.showIdeal} onShowIdeal={pr.setShowIdeal} low={low} onLow={setLow} />
+        description={<>번들 세트코드를 불러와 쿠폰적용가·공급가·마진을 계산합니다. 세트코드를 직접 넣거나 <b>세트코드 전체조회</b>로 한꺼번에 찾고, 행을 누르면 오른쪽에 구성품과 재고가 나옵니다.</>}
+        facts={hasResult ? <span>세트코드 <Num>{md.codes.length.toLocaleString()}</Num>건</span> : undefined}
+        actions={<SettingsBar site={pr.site} onSite={pr.setSite} useBrand={pr.useBrand} onUseBrand={pr.setUseBrand} brandAll={pr.brandAll} onBrandAll={pr.setBrandAll} showIdeal={pr.showIdeal} onShowIdeal={pr.setShowIdeal} />} />
+      <Page className="space-y-3">
+        {!hasResult ? (
+          <div className="mx-auto flex max-w-3xl flex-col gap-6 pt-12 max-md:pt-4">
+            <div className="space-y-2 text-center">
+              <h2 className="text-2xl leading-tight font-bold text-text">세트코드를 넣고 마진을 확인하세요</h2>
+              <p className="text-base text-muted">여러 개를 한꺼번에 붙여넣어도 됩니다. 코드를 모르면 아래 전체조회로 찾을 수 있습니다.</p>
             </div>
+            {bar}
+            <ul className="grid gap-3 text-sm text-text-2 sm:grid-cols-3">
+              <li className="flex items-start gap-2"><ClipboardPaste size={16} className="mt-0.5 text-muted" aria-hidden />엑셀·메신저에서 복사한 코드를 그대로 붙여넣습니다.</li>
+              <li className="flex items-start gap-2"><ListTree size={16} className="mt-0.5 text-muted" aria-hidden />행을 누르면 구성품·재고·적정재고 근거가 오른쪽에 열립니다.</li>
+              <li className="flex items-start gap-2"><FileSpreadsheet size={16} className="mt-0.5 text-muted" aria-hidden />결과는 표 복사나 엑셀로 바로 가져갑니다.</li>
+            </ul>
+            {table && (
+              <p className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-muted">
+                <span className="inline-flex items-center gap-1.5"><Search size={12} aria-hidden /><Kbd>/</Kbd> 입력창으로 이동</span>
+                <span className="inline-flex items-center gap-1.5"><Kbd>Ctrl</Kbd>/<Kbd>⌘</Kbd> + <Kbd>Enter</Kbd> 불러오기</span>
+                <span className="inline-flex items-center gap-1.5"><Kbd>↑</Kbd><Kbd>↓</Kbd> 행 이동 · <Kbd>Enter</Kbd> 상세</span>
+              </p>
+            )}
           </div>
-          <CodeInput id="mg-in" codes={list} onChange={setDraft} onRun={run} onNote={(m) => toast(m, "info")} tone={(c) => (md.data[c]?.status === "error" ? "error" : "none")} />
-          <div className="flex flex-wrap items-center gap-3">
-            <Button variant="primary" loading={md.loading} lockedReason={lockFor(["cms", "sk"])} onClick={() => run(list)}>{md.loading ? "불러오는 중" : "불러와서 계산"}</Button>
-            <span className="text-xs text-muted"><kbd className="rounded-tile border border-border bg-surface-2 px-1.5 py-0.5 font-sans">Ctrl / ⌘ + Enter</kbd> 로도 실행합니다. 여러 코드를 한꺼번에 붙여넣어도 됩니다.</span>
-          </div>
-          {md.loading && (
-            <div role="progressbar" aria-label="세트코드 불러오기" aria-valuemin={0} aria-valuemax={stats.total} aria-valuenow={done} className="space-y-1.5">
-              <div className="flex items-center justify-between text-sm"><span className="font-semibold text-text"><Num>{done.toLocaleString()}</Num> / <Num>{stats.total.toLocaleString()}</Num>건 완료</span>
-                {stats.error > 0 && <span className="text-danger">실패 <Num>{stats.error}</Num>건</span>}</div>
-              <div className="h-1.5 overflow-hidden rounded-pill bg-surface-2"><div className="h-full rounded-pill bg-accent transition-[width] duration-(--dur-base)" style={{ width: `${stats.total ? (done / stats.total) * 100 : 0}%` }} /></div>
-            </div>
-          )}
-        </Card>
-        <SetQueryCard onJob={md.applyJob} canCalc={md.jobLoaded} calcRunning={md.calcRunning} onCalcAll={() => void md.calcAll()} />
-        {md.codes.length === 0 ? (
-          <Card>
-            <EmptyState small title="아직 계산한 번들이 없습니다" desc="위 입력창에 세트코드를 붙여넣고 [불러와서 계산]을 누르세요. 코드를 모르면 세트코드 전체조회로 한꺼번에 찾을 수 있습니다."
-              action={<Button size="sm" onClick={() => setDraft(["VTCM21-anniv2", "VTS24-bw2"])}>예시 코드 넣어 보기</Button>} />
-          </Card>
         ) : (
           <>
-            <MarginSummary stats={stats} low={low} filter={filter} onFilter={setFilter} />
-            {failed.length > 0 && !md.loading && (
-              <div role="alert" className="flex flex-wrap items-center gap-3 rounded-card border border-danger bg-danger-soft px-4 py-3 text-sm text-danger">
-                <CircleAlert size={16} aria-hidden /><span className="font-semibold">{failed.length}건을 불러오지 못했습니다. 이유는 표의 해당 행에 적혀 있습니다.</span>
-                <Button size="sm" variant="danger" className="ml-auto" onClick={() => { setDraft(failed); toast("실패한 코드만 입력창에 담았습니다. 다시 불러와 보세요.", "info"); }}>실패한 코드만 다시 담기</Button>
-              </div>
-            )}
-            <MarginToolbar stats={stats} filter={filter} onFilter={setFilter} query={query} onQuery={setQuery} sort={sort} onSort={setSort}
-              onExpandAll={md.expandAll} onCollapseAll={md.collapseAll} onCopy={() => void copyAll()} onDownload={() => void download()} exporting={exporting}
-              pageOnly={md.pages > 1 && (filter !== "all" || query !== "" || sort !== "input")} />
-            <MarginTable view={view} total={md.codes.length} low={lowFrac} data={md.data} open={md.open} page={md.page} pages={md.pages} onPage={md.setPage}
-              cols={cols} ctx={pr.ctx} siteLabel={String(pr.ctx.site)} useBrand={pr.useBrand}
-              onToggle={md.toggle} onFill={(cd) => void md.fill(cd)} onExpandAll={md.expandAll} onCollapseAll={md.collapseAll}
-              onDeal={(sku) => pr.setDeal({ ...pr.deal, [sku]: !pr.deal[sku] })}
-              onPromo={setNum(pr.promo, pr.setPromo)} onBrand={setNum(pr.brand, pr.setBrand)} onMoveCol={moveCol} />
+            {bar}
+            <MarginSummary stats={stats} loading={md.loading} showIdeal={pr.showIdeal} filter={filter} onFilter={setFilter} query={query} onQuery={setQuery} sort={sort} onSort={setSort}
+              onCopy={() => void copyAll()} onDownload={() => void download()} exporting={exporting} onResetCols={() => pr.setColOrder([])}
+              pageOnly={md.pages > 1 && (filter !== "all" || query !== "" || sort !== "input")}
+              onRetryFailed={failed.length > 0 && !md.loading ? () => { setDraft(failed); toast("실패한 코드만 입력창에 담았습니다. 다시 불러와 보세요.", "info"); } : null} />
+            <div className="flex items-start gap-3">
+              {table ? (
+                <MarginGrid className={cn("min-w-0 flex-1", MAX_H)} view={view} total={md.codes.length} data={md.data} page={md.page} pages={md.pages} onPage={md.setPage}
+                  cols={cols} ctx={pr.ctx} siteLabel={String(pr.ctx.site)} useBrand={pr.useBrand} selected={sel} onSelect={select}
+                  onDeal={onDeal} onPromo={onPromo} onBrand={onBrand} onMoveCol={moveCol} />
+              ) : (
+                <div className="min-w-0 flex-1">
+                  <MarginCards view={view} total={md.codes.length} data={md.data} page={md.page} pages={md.pages} onPage={md.setPage} ctx={pr.ctx} onSelect={select} />
+                </div>
+              )}
+              {sel && (
+                <MarginDetail className={MAX_H} code={sel} entry={md.data[sel]} mobile={!wide} ctx={pr.ctx} onDeal={onDeal} onPromo={onPromo} onBrand={onBrand} onFill={(cd) => void md.fill(cd)}
+                  onClose={() => setSel(null)} onPrev={prevCd ? () => select(prevCd) : null} onNext={nextCd ? () => select(nextCd) : null} />
+              )}
+            </div>
+            <p className="text-xs text-muted">지난 28일 매출·판매량은 연동 전이라 비어 있습니다. 표는 드래그해서 복사할 수 있습니다.</p>
           </>
         )}
-        <div className="space-y-1 text-xs text-muted">
-          <p>쿠폰적용가 = 할인가 × (1−사이트할인) × (1−브랜드할인). 타임딜을 켜면 쿠폰 없이 할인가 그대로입니다. 지난 28일 매출·판매량은 연동 전이라 비어 있습니다. 행을 누르거나 우클릭하면 구성품을 펼치고 접을 수 있습니다.</p>
-          <p className="flex flex-wrap items-center gap-2">표 머리글을 끌어서 열 순서를 바꿀 수 있습니다.
-            <Button size="sm" variant="ghost" onClick={() => pr.setColOrder([])}>열 순서 초기화</Button>
-          </p>
-        </div>
       </Page>
     </>
   );

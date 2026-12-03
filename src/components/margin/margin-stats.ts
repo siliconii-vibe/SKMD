@@ -1,35 +1,37 @@
 import { calcRow, type CalcCtx } from "./margin-calc";
 import type { Entry, Row } from "./margin-types";
 
-export type FilterKey = "all" | "low" | "missing" | "error";
+export type FilterKey = "all" | "loss" | "missing" | "noIdeal" | "error";
 export type SortKey = "input" | "marginAsc" | "marginDesc" | "sku";
 
 /** 공급가를 구하지 못한 행: 단가 없는 구성품이 있거나, 계산을 시도했는데 공급가가 비어 있다 */
-const hasMissingCost = (r: Row): boolean =>
+export const hasMissingCost = (r: Row): boolean =>
   (r.costMissing?.length ?? 0) > 0 || (r.cost == null && !r.filling && !r.costing && (!r.partial || !!r.costTried));
 
 const marginOf = (e: Entry | undefined, ctx: CalcCtx): number | null => (e?.status === "ok" ? calcRow(ctx, e.row).margin : null);
-/** 마진이 기준(비율)보다 낮은지 */
-export const isLowMargin = (m: number | null, low: number): boolean => m != null && m < low;
+/** 적자: 마진이 0보다 작다 */
+export const isLoss = (m: number | null | undefined): boolean => m != null && Number.isFinite(m) && m < 0;
+/** 적정재고가 0 */
+export const hasNoIdeal = (r: Row): boolean => r.ideal === 0;
 
-export type Stats = { total: number; ok: number; error: number; avg: number | null; low: number; missing: number };
+export type Stats = { total: number; ok: number; error: number; loss: number; missing: number; noIdeal: number };
 
-/** 상단 요약 숫자: 이미 있는 계산(calcRow)으로만 구한다 */
-export function computeStats(codes: string[], data: Record<string, Entry>, ctx: CalcCtx, low: number): Stats {
-  let ok = 0, error = 0, lowN = 0, missing = 0, sum = 0, n = 0;
+/** 상단 요약 숫자: 이미 있는 계산(calcRow)과 값으로만 센다 */
+export function computeStats(codes: string[], data: Record<string, Entry>, ctx: CalcCtx): Stats {
+  let ok = 0, error = 0, loss = 0, missing = 0, noIdeal = 0;
   for (const cd of codes) {
     const e = data[cd];
     if (e?.status === "error") error++;
     if (e?.status !== "ok") continue;
     ok++;
     if (hasMissingCost(e.row)) missing++;
-    const m = marginOf(e, ctx);
-    if (m != null && Number.isFinite(m)) { sum += m; n++; if (isLowMargin(m, low)) lowN++; }
+    if (hasNoIdeal(e.row)) noIdeal++;
+    if (isLoss(marginOf(e, ctx))) loss++;
   }
-  return { total: codes.length, ok, error, avg: n ? sum / n : null, low: lowN, missing };
+  return { total: codes.length, ok, error, loss, missing, noIdeal };
 }
 
-type View = { filter: FilterKey; query: string; sort: SortKey; low: number };
+type View = { filter: FilterKey; query: string; sort: SortKey };
 
 /** 보이는 쪽의 세트코드를 필터 · 검색 · 정렬한다 */
 export function viewCodes(codes: string[], data: Record<string, Entry>, ctx: CalcCtx, v: View): string[] {
@@ -37,8 +39,9 @@ export function viewCodes(codes: string[], data: Record<string, Entry>, ctx: Cal
   const keep = codes.filter((cd) => {
     const e = data[cd];
     if (v.filter === "error" && e?.status !== "error") return false;
-    if (v.filter === "low" && !isLowMargin(marginOf(e, ctx), v.low)) return false;
+    if (v.filter === "loss" && !isLoss(marginOf(e, ctx))) return false;
     if (v.filter === "missing" && !(e?.status === "ok" && hasMissingCost(e.row))) return false;
+    if (v.filter === "noIdeal" && !(e?.status === "ok" && hasNoIdeal(e.row))) return false;
     if (!q) return true;
     return cd.toLowerCase().includes(q) || (e?.status === "ok" && e.row.name.toLowerCase().includes(q));
   });
