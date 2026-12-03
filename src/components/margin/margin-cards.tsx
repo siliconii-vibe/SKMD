@@ -10,13 +10,13 @@ import { PAGE_SIZE, type Entry } from "./margin-types";
 
 type Props = {
   view: string[]; total: number; data: Record<string, Entry>; page: number; pages: number; onPage: (p: number) => void;
-  ctx: CalcCtx; onSelect: (cd: string) => void;
+  ctx: CalcCtx; onSelect: (cd: string) => void; className?: string;
 };
 
 /** 모바일: 행 대신 카드 목록. 카드를 누르면 아래에서 올라오는 상세 시트가 열린다 */
-export function MarginCards({ view, total, data, page, pages, onPage, ctx, onSelect }: Props) {
+export function MarginCards({ view, total, data, page, pages, onPage, ctx, onSelect, className }: Props) {
   return (
-    <div className="overflow-hidden rounded-card border border-border bg-surface shadow-card">
+    <div className={cn("overflow-hidden rounded-card border border-border bg-surface shadow-card", className)}>
       {view.length === 0 && <EmptyState small title="조건에 맞는 번들이 없습니다" desc="필터나 검색어를 바꿔 보세요." />}
       <ul className="divide-y divide-border">
         {view.map((cd, idx) => {

@@ -20,8 +20,12 @@ type Props = {
   className?: string;
 };
 
-const th = "sticky top-0 z-(--z-sticky) border-b border-border-strong bg-surface-2 px-3 py-2 text-left text-xs font-semibold whitespace-nowrap text-text-2 select-none";
-const td = "border-b border-border px-3 py-2 text-sm whitespace-nowrap tabular-nums";
+const th = "sticky top-0 z-(--z-sticky) border-b border-border-strong bg-surface-2 px-2.5 py-2 text-left align-bottom text-xs leading-tight font-semibold text-text-2 select-none";
+const td = "overflow-hidden border-b border-border px-2.5 py-2 text-sm whitespace-nowrap tabular-nums";
+/** 열 폭: 1440px 화면에서 가로 스크롤 없이 핵심 열이 다 보이도록 고정폭 (상품명이 남는 폭을 쓰고 말줄임) */
+const COL_W: Record<string, string> = {
+  sku: "w-30", name: "", deal: "w-22", msrp: "w-20", price: "w-44", brand: "w-28", coupon: "w-24", cost: "w-24", margin: "w-20", disc: "w-18", sales: "w-18", qty: "w-18", ideal: "w-24",
+};
 /** 행 맨 앞의 얇은 표시: 선택 > 적자 > 공급가 누락 */
 const BAR = { sel: "shadow-[inset_3px_0_0_var(--color-nav-active-bar)]", loss: "shadow-[inset_3px_0_0_var(--color-danger)]", warn: "shadow-[inset_3px_0_0_var(--color-warning)]" } as const;
 
@@ -30,8 +34,8 @@ function cellsOf(row: Row, ctx: CalcCtx, p: Pick<Props, "onDeal" | "onPromo" | "
   const c = calcRow(ctx, row);
   const missing = row.costMissing ?? [];
   return {
-    sku: <span className="font-mono text-xs">{row.sku}</span>,
-    name: <span className="block max-w-72 truncate" title={row.name}>{row.name}</span>,
+    sku: <span className="block truncate font-mono text-xs" title={row.sku}>{row.sku}</span>,
+    name: <span className="block truncate" title={row.name}>{row.name}</span>,
     deal: <DealToggle on={c.td} onToggle={() => p.onDeal(row.sku)} />,
     msrp: fmtInt(row.msrp),
     price: <PromoEditor row={row} ctx={ctx} onPromo={p.onPromo} />,
@@ -92,13 +96,13 @@ export function MarginGrid(p: Props) {
     <div className={cn("flex min-h-0 flex-col overflow-hidden rounded-card border border-border bg-surface shadow-card", p.className)}>
       <div ref={wrap} className="relative isolate min-h-0 flex-1 overflow-auto"
         onCopy={(e) => { const w = wrap.current; if (!w) return; const c = selectionClip(w, p.data, p.ctx); if (!c) return; e.clipboardData.setData("text/plain", c.text); e.clipboardData.setData("text/html", c.html); e.preventDefault(); }}>
-        <table role="grid" aria-label="번들 마진 표" className="w-full border-collapse text-sm">
+        <table role="grid" aria-label="번들 마진 표" className="w-full table-fixed border-collapse text-sm">
           <thead>
             <tr>
               {p.cols.map((col, i) => (
                 <th key={col.id} data-col={col.id} data-label={col.label} draggable tabIndex={0} scope="col"
                   title="끌어서 열 순서를 바꿉니다 (키보드: Alt + ← →)"
-                  className={cn(th, "cursor-grab", i === 0 && "left-0", NUM_COLS.has(col.id) && "text-right", drag === col.id && "opacity-50",
+                  className={cn(th, COL_W[col.id], "cursor-grab", i === 0 && "left-0", NUM_COLS.has(col.id) && "text-right", drag === col.id && "opacity-50",
                     mark?.id === col.id && (mark.after ? "shadow-[inset_-3px_0_0_var(--color-nav-active-bar)]" : "shadow-[inset_3px_0_0_var(--color-nav-active-bar)]"))}
                   onDragStart={(e) => { e.dataTransfer.setData("text/plain", col.id); e.dataTransfer.effectAllowed = "move"; setDrag(col.id); }}
                   onDragEnd={() => { setDrag(null); setMark(null); }}

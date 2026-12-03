@@ -72,7 +72,7 @@ export function PromoEditor({ row, ctx, onPromo, wide }: { row: Row; ctx: CalcCt
 
   return (
     <span className="inline-flex items-center gap-1">
-      <span className={cn("inline-flex", wide ? "w-36" : "w-28")}>
+      <span className={cn("inline-flex", wide ? "w-36" : "w-24")}>
         <Input sm type="number" min={0} step={100} aria-label={`${row.sku} 할인가`}
           className={cn("text-right tabular-nums", (edited || draft !== null) && "border-info font-semibold text-info")}
           title={edited ? `고친 값입니다 (원래 ${fmtInt(row.price)}). 비우면 원래 가격으로 돌아갑니다.` : "직접 고칠 수 있습니다 (스타일코리안 가격은 바뀌지 않습니다)"}

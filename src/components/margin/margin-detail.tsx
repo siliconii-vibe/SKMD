@@ -132,9 +132,7 @@ function Content({ p }: { p: Props }) {
       <div className="flex items-start gap-2 px-4 py-3">
         <div className="min-w-0 flex-1">
           <div className="font-mono text-xs text-muted">{p.code}</div>
-          {p.mobile
-            ? <D.Title className="mt-0.5 line-clamp-2 text-md leading-tight font-bold text-text">{row?.name ?? p.code}</D.Title>
-            : <h2 className="mt-0.5 line-clamp-2 text-md leading-tight font-bold text-text">{row?.name ?? (e?.status === "error" ? "불러오지 못했습니다" : "불러오는 중")}</h2>}
+          <D.Title className="mt-0.5 line-clamp-2 text-md leading-tight font-bold text-text">{row?.name ?? (e?.status === "error" ? "불러오지 못했습니다" : p.code)}</D.Title>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <Button variant="ghost" size="icon-sm" aria-label="위 행 보기" disabled={!p.onPrev} onClick={() => p.onPrev?.()}><ChevronUp size={16} aria-hidden /></Button>
@@ -153,24 +151,18 @@ function Content({ p }: { p: Props }) {
   );
 }
 
-/** 마스터-디테일의 상세: 넓은 화면은 표 오른쪽에 붙고, 좁은 화면은 아래에서 올라오는 시트 */
+/** 상세: 넓은 화면은 오른쪽에서 밀려 나오는 시트(표 폭을 줄이지 않는다), 좁은 화면은 아래에서 올라오는 시트 */
 export function MarginDetail(p: Props) {
-  if (p.mobile) {
-    return (
-      <D.Root open onOpenChange={(o) => { if (!o) p.onClose(); }}>
-        <D.Portal>
-          <D.Overlay className="pop-in fixed inset-0 z-(--z-modal-overlay) bg-overlay" />
-          <D.Content aria-describedby={undefined} className="pop-in fixed inset-x-0 bottom-0 z-(--z-modal) flex max-h-[85dvh] flex-col overflow-hidden rounded-t-card border border-border bg-surface shadow-pop">
-            <div className="min-h-0 flex-1 overflow-auto"><Content p={p} /></div>
-          </D.Content>
-        </D.Portal>
-      </D.Root>
-    );
-  }
   return (
-    <aside aria-label="번들 상세" className={cn("slide-in sticky top-(--topbar-h) flex min-h-0 w-2/5 shrink-0 flex-col overflow-hidden rounded-card border border-border bg-surface shadow-card", p.className)}
-      onKeyDown={(e) => { if (e.key === "Escape") p.onClose(); }}>
-      <div className="min-h-0 flex-1 overflow-auto"><Content p={p} /></div>
-    </aside>
+    <D.Root open onOpenChange={(o) => { if (!o) p.onClose(); }}>
+      <D.Portal>
+        <D.Overlay className="pop-in fixed inset-0 z-(--z-modal-overlay) bg-overlay" />
+        <D.Content aria-describedby={undefined}
+          className={cn("fixed z-(--z-modal) flex flex-col overflow-hidden border border-border bg-surface shadow-pop",
+            p.mobile ? "pop-in inset-x-0 bottom-0 max-h-[85dvh] rounded-t-card" : "slide-in inset-y-0 right-0 w-120 max-w-full rounded-l-card", p.className)}>
+          <div className="min-h-0 flex-1 overflow-auto"><Content p={p} /></div>
+        </D.Content>
+      </D.Portal>
+    </D.Root>
   );
 }

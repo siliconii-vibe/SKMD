@@ -112,7 +112,7 @@ export function SetQueryOptions({ q }: { q: SetQuery }) {
         <Button size="icon-sm" variant="ghost" aria-label={`전체조회 옵션 (${summary})`} title={`전체조회 옵션: ${summary}`}><ListFilter size={15} aria-hidden /></Button>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content align="start" side="top" sideOffset={8} className="pop-in z-(--z-portal) w-[min(420px,100vw-32px)] space-y-3 rounded-card border border-border bg-surface p-4 shadow-pop">
+        <Popover.Content align="start" side="bottom" sideOffset={8} className="pop-in z-(--z-portal) w-[min(420px,100vw-32px)] space-y-3 rounded-card border border-border bg-surface p-4 shadow-pop">
           <div className="text-sm font-semibold text-text">세트코드 전체조회 옵션</div>
           <Segmented<QueryMode> sm label="조회 방식" value={q.mode} onChange={q.setMode} options={[{ value: "all", label: "전체조회" }, { value: "brand", label: "브랜드별 조회" }]} />
           {q.mode === "brand" && <BrandCombo selected={q.brandSel} onSelect={q.setBrandSel} />}
