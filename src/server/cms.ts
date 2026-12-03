@@ -32,33 +32,45 @@ type ScanArgs = { mode: "base" } | { mode: "class"; c: string };
 // ── 세트상품 목록 ──
 // CMS 목록 API는 한 번의 검색에 최대 1,001건까지만 돌려준다. 등록자 검색 조건은 없고 상품구분(prod_gbn=ST)·기능구분1(class1)·상품코드(prod_cd) 조건은 서버에서 걸러진다.
 // 기본 조회: 세트상품 최근 1,000건 / 추가 불러오기: 기능구분1별로 나눠 검색(1,000건이 넘는 묶음은 상품코드 글자별로 다시 나눔)해서 합친다.
-const scan = (a: ScanArgs) => run(env.cms + "/Code/ProdList", async (A: ScanArgs) => {
+/** 목록 API 한 쪽(100건)을 읽는다 (페이지 안에서 실행). Aside 의 명령 하나는 30초를 넘으면 끊기므로 쪽마다 따로 부른다. */
+async function listPage(a: { extra: Record<string, string>; p: number }): Promise<{ rows: ProductRow[]; total: number }> {
   const FIELDS = ["prod_cd", "prod_nm", "prod_gbn", "mnuf_nm", "bar_code", "brand_nm", "line_nm", "class1_nm", "class2_nm", "price", "use_yn", "rgst_user"];
-  const call = (o: object) => jQuery.ajax({ url: "/ProdProcess/List", type: "GET", dataType: "json", contentType: "Application/json",
-    data: Object.assign({ mode: "R00", key_val: "", block_gbn: "F", block_pages: 10, page_rows: 100, curr_block: 1, curr_page: 1, base_key: "", curr_lang: "KOR", prod_gbn: "ST" }, o) });
-  const map = (x: PageRow) => { const o: Record<string, string> = {}; FIELDS.forEach((k) => { o[k] = x[k] == null ? "" : String(x[k]); }); o.prod_gbn = gfnGetFlagName("prod_gbn", x.prod_gbn) || String(x.prod_gbn); return o; };
-  const query = async (extra: object) => {
-    const rows: Record<string, string>[] = []; let capped = false;
-    for (let p = 1; p <= 10; p++) {
-      const d = ((await call(Object.assign({ curr_page: p }, extra))).data) || [];
-      const d0 = d[0];
-      if (p === 1 && d0 && Number(d0.record_count) > 1000) capped = true;
-      d.forEach((x) => rows.push(map(x)));
-      if (d.length < 100) break;
+  const r = await jQuery.ajax({ url: "/ProdProcess/List", type: "GET", dataType: "json", contentType: "Application/json",
+    data: Object.assign({ mode: "R00", key_val: "", block_gbn: "F", block_pages: 10, page_rows: 100, curr_block: 1, curr_page: a.p, base_key: "", curr_lang: "KOR", prod_gbn: "ST" }, a.extra) });
+  const d = r.data || [];
+  const map = (x: PageRow) => { const o: Record<string, string> = {}; FIELDS.forEach((k) => { o[k] = x[k] == null ? "" : String(x[k]); }); o.prod_gbn = gfnGetFlagName("prod_gbn", x.prod_gbn) || String(x.prod_gbn); return o as ProductRow; }; // 값은 서버가 zod 로 다시 검증한다
+  const d0 = d[0];
+  return { rows: d.map(map), total: d0 ? Number(d0.record_count) || 0 : 0 };
+}
+
+const scan = (a: ScanArgs) => runInTab({
+  url: "about:blank", args: a, helpers: { page: listPage }, schema: scanSchema, title: "CMS 세트상품 목록",
+  job: async (t, A, H) => {
+    const e = await cmsOpen(t, CMS + "/Code/ProdList");
+    if (e) return { error: e };
+    // 한 검색: 최대 10쪽을 한 쪽씩 읽는다 (CMS 가 요청을 하나씩 처리해 동시에 보내도 빨라지지 않는다)
+    const query = async (extra: Record<string, string>) => {
+      const rows: ProductRow[] = []; let capped = false;
+      for (let p = 1; p <= 10; p++) {
+        const g = await t.evaluate(H.page, { extra, p });
+        if (p === 1 && g.total > 1000) capped = true;
+        rows.push(...g.rows);
+        if (g.rows.length < 100) break;
+      }
+      return { rows, capped };
+    };
+    if (A.mode === "base") return query({});
+    const seen = new Map<string, ProductRow>(); let capped = false;
+    const add = (rows: ProductRow[]) => rows.forEach((x) => seen.set(x.prod_cd, x));
+    const r = await query({ class1: A.c }); add(r.rows);
+    if (r.capped) {
+      let sub = 0;
+      for (const ch of "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ") { const q = await query({ class1: A.c, prod_cd: ch }); add(q.rows); sub += q.rows.length; if (q.capped) capped = true; }
+      if (sub < 1000) capped = true;
     }
-    return { rows, capped };
-  };
-  if (A.mode === "base") { const r = await query({}); return { rows: r.rows, capped: r.capped, queries: 1 }; }
-  const seen = new Map<string, Record<string, string>>(); let capped = false, queries = 0;
-  const add = (rows: Record<string, string>[]) => rows.forEach((x) => seen.set(x.prod_cd as string, x));
-  const r = await query({ class1: A.c }); queries++; add(r.rows);
-  if (r.capped) {
-    let sub = 0;
-    for (const ch of "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ") { const q = await query({ class1: A.c, prod_cd: ch }); queries++; add(q.rows); sub += q.rows.length; if (q.capped) capped = true; }
-    if (sub < 1000) capped = true;
-  }
-  return { rows: [...seen.values()], capped, queries };
-}, a, scanSchema, "CMS 세트상품 목록");
+    return { rows: [...seen.values()], capped };
+  },
+});
 
 const clsSchema = z.object({ cls: z.array(z.string()) });
 async function scanFull(): Promise<{ rows: ProductRow[]; capped: boolean } | Fail> {

@@ -165,6 +165,7 @@ export async function runInTab<A, R, H = object>(o: RunOptions<A, R, H>): Promis
     const f = failSchema.safeParse(raw);
     if (f.success && raw && typeof raw === "object" && "error" in raw) {
       const code = isErrorCode(f.data.error) ? f.data.error : "ASIDE_ERROR";
+      if (code === "ASIDE_ERROR") await appendLog(`ASIDE_ERROR ${o.title ?? ""} ${(f.data.detail ?? "").replace(/\s+/g, " ").slice(0, 200)}`);
       return { error: code, detail: f.data.detail };
     }
     const v = o.schema.safeParse(raw);

@@ -182,10 +182,16 @@ svg { flex: none; }
 @keyframes slide-in { from { opacity: 0; transform: translateX(var(--space-6)); } to { opacity: 1; transform: none; } }
 .slide-in { animation: slide-in var(--dur-slow) var(--ease-out); }
 
+/* 대화형 답변: 아래에서 살짝 올라오며 나타난다 / 답하는 동안 AI 마크가 숨 쉰다 (번들 마진계산기) */
+@keyframes rise-in { from { opacity: 0; transform: translateY(var(--space-2)); } to { opacity: 1; transform: none; } }
+.rise-in { animation: rise-in var(--dur-slow) var(--ease-out) backwards; }
+@keyframes mark-pulse { 0%, 100% { box-shadow: 0 0 0 0 var(--color-focus-ring); } 50% { box-shadow: 0 0 0 var(--space-2) transparent; } }
+.mark-pulse { animation: mark-pulse 1.6s var(--ease-out) infinite; }
+
 @media (prefers-reduced-motion: reduce) {
   .skel { animation: none; background-image: none; }
   .topbar-progress { animation: none; }
-  .toast-in, .pop-in, .fade-in, .slide-in { animation: none; }
+  .toast-in, .pop-in, .fade-in, .slide-in, .rise-in, .mark-pulse { animation: none; }
   .btn-spin { animation: none; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }

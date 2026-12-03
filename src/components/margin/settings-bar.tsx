@@ -27,7 +27,7 @@ type Props = {
   brandAll: number; onBrandAll: (v: number) => void; showIdeal: boolean; onShowIdeal: (v: boolean) => void;
 };
 
-/** 계산 설정 팝오버: 사이트할인 · 브랜드할인 · 적정재고 열. 평소엔 한 줄 요약만 보인다 */
+/** 계산 설정 팝오버(입력창 옆): 사이트할인 · 브랜드할인 · 적정재고 열. 평소엔 한 줄 요약만 보인다 */
 export function SettingsBar(p: Props) {
   const sum = `사이트 ${p.site}%` + (p.useBrand ? ` · 브랜드 ${p.brandAll}%` : "");
   return (
@@ -36,7 +36,7 @@ export function SettingsBar(p: Props) {
         <Button size="sm" variant="ghost" title="사이트할인·브랜드할인 등 계산 설정"><SlidersHorizontal size={13} aria-hidden />계산 설정<span className="font-medium text-muted tabular-nums">{sum}</span></Button>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content align="end" sideOffset={6} className="pop-in z-(--z-portal) w-[min(380px,100vw-32px)] space-y-4 rounded-card border border-border bg-surface p-4 shadow-pop">
+        <Popover.Content align="start" side="top" sideOffset={8} className="pop-in z-(--z-portal) w-[min(380px,100vw-32px)] space-y-4 rounded-card border border-border bg-surface p-4 shadow-pop">
           <div className="flex items-center justify-between gap-3 text-sm font-semibold text-text">
             <span>사이트할인</span>
             <PctInput value={p.site} onValue={p.onSite} label="사이트할인 %" />

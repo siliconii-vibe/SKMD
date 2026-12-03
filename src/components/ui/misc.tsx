@@ -84,8 +84,3 @@ export function InfoHint({ children, label = "설명 보기" }: { children: Reac
     </Popover.Root>
   );
 }
-
-/** 숫자·건수 등 고정폭 숫자 */
-export function Num({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <span className={cn("tabular-nums", className)}>{children}</span>;
-}

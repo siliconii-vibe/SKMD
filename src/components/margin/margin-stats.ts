@@ -14,23 +14,6 @@ export const isLoss = (m: number | null | undefined): boolean => m != null && Nu
 /** 적정재고가 0 */
 export const hasNoIdeal = (r: Row): boolean => r.ideal === 0;
 
-export type Stats = { total: number; ok: number; error: number; loss: number; missing: number; noIdeal: number };
-
-/** 상단 요약 숫자: 이미 있는 계산(calcRow)과 값으로만 센다 */
-export function computeStats(codes: string[], data: Record<string, Entry>, ctx: CalcCtx): Stats {
-  let ok = 0, error = 0, loss = 0, missing = 0, noIdeal = 0;
-  for (const cd of codes) {
-    const e = data[cd];
-    if (e?.status === "error") error++;
-    if (e?.status !== "ok") continue;
-    ok++;
-    if (hasMissingCost(e.row)) missing++;
-    if (hasNoIdeal(e.row)) noIdeal++;
-    if (isLoss(marginOf(e, ctx))) loss++;
-  }
-  return { total: codes.length, ok, error, loss, missing, noIdeal };
-}
-
 type View = { filter: FilterKey; query: string; sort: SortKey };
 
 /** 보이는 쪽의 세트코드를 필터 · 검색 · 정렬한다 */
