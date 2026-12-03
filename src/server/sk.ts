@@ -219,31 +219,6 @@ function listPages(o: ListArgs) {
   });
 }
 
-const manySchema = z.object({ rows: z.record(z.string(), z.union([listRowSchema, z.object({ error: z.enum(["SK_NONE", "SK_MANY"]) })])) });
-/** 여러 SKU의 이름·판매가·시중가·수기재고를 탭 하나로 읽는다 (상품 목록 검색 결과, 읽기 전용). Aside 실행 제한 때문에 한 번에 10건 안팎으로 부른다. */
-export function pricesMany(codes: string[]) {
-  return runInTab({
-    url: "about:blank", args: { codes }, schema: manySchema, title: "스타일코리안 가격 읽기", helpers: { rows: listRows },
-    job: async (t, A, H) => {
-      const rows: Record<string, z.infer<typeof listRowSchema> | { error: "SK_NONE" | "SK_MANY" }> = {};
-      const one = async (tab: typeof t, code: string): Promise<{ error: "SK_LOGIN_REQUIRED" | "SK_TIMEOUT" } | null> => {
-        await tab.goto(BASE + "?limit=100&isOnSale=all&q=" + encodeURIComponent(code), { waitUntil: "domcontentloaded" });
-        const st = await state(tab, () => /상품 목록\s*\(\s*[\d,]+\s*건/.test(document.body.innerText));
-        if (st !== "ok") return fail(st);
-        let prev = "", same = 0;
-        for (let i = 0; i < 40 && same < 3; i++) { const s = await tab.evaluate(() => ((document.querySelector("main") as HTMLElement | null) || { innerText: "" }).innerText); same = s === prev ? same + 1 : 0; prev = s; await sleep(250); }
-        if (same < 3) return { error: "SK_TIMEOUT" };
-        const hit = (await tab.evaluate(H.rows)).filter((r) => r.sku === code);
-        const h0 = hit[0];
-        rows[code] = hit.length === 1 && h0 ? h0 : { error: hit.length ? "SK_MANY" : "SK_NONE" };
-        return null;
-      };
-      for (const code of A.codes) { const e = await one(t, code); if (e) return e; }
-      return { rows };
-    },
-  });
-}
-
 export async function listManual(onSale: string, progress: ((done: number, total: number) => void) | null, q: string | null, field: string | null): Promise<{ rows: SetJobRow[]; total: number | null } | Fail> {
   const first = await listPages({ onSale, q, field, from: 1, to: 1 });
   if (isFail(first)) return first;

@@ -5,10 +5,8 @@ import { runInTab, isFail, type Fail } from "./aside";
 import { env } from "./env";
 import type { CmpsResponse, CostsResponse, DetailResponse, ProductRow, ProductsResponse } from "@/shared/types";
 import { sumCost } from "@/shared/rules/margin";
-import { prefixGroups, type PrefixGroup } from "@/shared/rules/prefix";
 
 const SK_WH = "WH000045"; // SK-WH
-const OPO_WH = "WH000028"; // 오포
 const SALES_DAYS = 14;
 const TTL = 5 * 60 * 1000;
 
@@ -172,7 +170,7 @@ export function cmps(cd: string): Promise<CmpsResponse | Fail> {
 // 가용재고 = 재고 리포트(/ImsReport/Stock)의 avail_qty (재고 − 홀드), 판매수량 = 매출순서-상품(/ImsReport/SaleSeqProd)의 qtot (온라인, 취소 포함)
 const outSchema = z.object({ out: z.record(z.string(), z.number()) });
 /** 최근 SALES_DAYS일 온라인 판매수량(SK-WH, 취소 포함) */
-export function salesRecent(list: string[]): Promise<{ out: Record<string, number> } | Fail> {
+function salesRecent(list: string[]): Promise<{ out: Record<string, number> } | Fail> {
   const codes = [...new Set(list.map((c) => String(c).trim()).filter(Boolean))];
   return run(env.cms + "/ImsReport/SaleSeqProd", async (a: { codes: string[]; wh: string; days: number }): Promise<{ out: Record<string, number> } | { error: "CMS_ERROR"; detail?: string }> => {
     await new Promise((r) => setTimeout(r, 1500));
@@ -222,42 +220,6 @@ export async function stockSales(codes: string[]): Promise<{ data: Record<string
   return { data: Object.fromEntries(list.map((c) => [c, { avail: avail.out[c] ?? 0, salesRecent: sales.out[c] ?? 0 }])) };
 }
 
-// ── 번들 마진 계산용: 구성품별 공급가(평균단가)·SK-WH 가용재고·오포 가용재고 (CMS 재고 리포트 /ImsReport/Stock) ──
-// 공급가 = 전 창고 평균단가(stock_ucost, KRW) — 마진 시트의 '입력.재고' 평균 단가와 같은 값. 가용재고 = 재고 − 홀드(avail_qty)
-const infoSchema = z.object({ data: z.record(z.string(), z.object({ ucost: z.number(), skAvail: z.number(), opoAvail: z.number() })) });
-export function compInfo(codes: string[]): Promise<{ data: Record<string, { ucost: number; skAvail: number; opoAvail: number }> } | Fail> {
-  const list = [...new Set(codes.map((c) => String(c).trim()).filter(Boolean))];
-  return run(env.cms + "/ImsReport/Stock", async (a: { groups: PrefixGroup[]; sk: string; opo: string }): Promise<{ data: Record<string, { ucost: number; skAvail: number; opoAvail: number }> } | { error: "CMS_ERROR"; detail?: string }> => {
-    await new Promise((r) => setTimeout(r, 1500));
-    const base = getRequestParam("frmMain");
-    Object.assign(base, { curr_lang: "KOR", comp_cd: "CO000001", sdt: "", edt: "", qty: "0", biz_curr: "1", xrate: "1" });
-    // setting 직후 바로 sendGet 을 부르면 각 요청이 자기 설정을 쓴다 (sendGet 이 시작할 때 설정을 읽는다) → 겹쳐 불러도 안전하다
-    const get = async (prefix: string, wh: string): Promise<PageRow[]> => {
-      apiHelper.setting({ config: enumApiType.ims, endpoint: "/api/get/report/stock/stocks", data: Object.assign({}, base, { prod_cd: prefix, whouse_cd: wh }) });
-      const r = await apiHelper.sendGet();
-      if (r.resultCode !== "0000") throw new Error(String(r.resultMessage || "CMS"));
-      return r.data || [];
-    };
-    const of = (rows: PageRow[], code: string) => rows.filter((x) => String(x.prod_cd || "").trim().toLowerCase() === code.toLowerCase());
-    const sum = (rows: PageRow[]) => rows.reduce((s, x) => s + (Number(x.avail_qty) || 0), 0);
-    const out: Record<string, { ucost: number; skAvail: number; opoAvail: number }> = {};
-    let next = 0;
-    const worker = async () => {
-      while (next < a.groups.length) {
-        const g = a.groups[next++] as PrefixGroup;
-        const [all, sk, opo] = await Promise.all([get(g.prefix, ""), get(g.prefix, a.sk), get(g.prefix, a.opo)]);
-        for (const c of g.codes) {
-          const a0 = of(all, c)[0];
-          out[c] = { ucost: a0 ? Number(a0.stock_ucost) || 0 : 0, skAvail: sum(of(sk, c)), opoAvail: sum(of(opo, c)) };
-        }
-      }
-    };
-    try { await Promise.all(Array.from({ length: Math.min(2, a.groups.length) }, worker)); }
-    catch (e) { return { error: "CMS_ERROR", detail: String((e as Error).message).slice(0, 80) }; }
-    return { data: out };
-  }, { groups: prefixGroups(list), sk: SK_WH, opo: OPO_WH }, infoSchema, "CMS 평균단가·재고");
-}
-
 /** CMS의 세트상품 코드 전체(소문자). 처음에는 기능구분별로 나눠 CMS를 훑어서 2분 남짓 걸리고, 이후 5분간 보관한다. */
 export async function setCodeSet(): Promise<{ set: Set<string>; capped: boolean } | Fail> {
   const r = await list("", 1, false, true);
@@ -294,7 +256,7 @@ const compsOutSchema = z.object({ out: z.record(z.string(), z.array(z.object({ c
 const costSchema = z.object({ cost: z.record(z.string(), z.number()) });
 
 /** 여러 세트코드의 구성품(코드·이름·수량)을 탭 하나로 읽는다. */
-export function compsMany(list: string[]): Promise<{ out: Record<string, { code: string; name: string; qty: number }[]> } | Fail> {
+function compsMany(list: string[]): Promise<{ out: Record<string, { code: string; name: string; qty: number }[]> } | Fail> {
   return run(env.cms + "/Code/ProdList", async (list: string[]): Promise<{ out: Record<string, { code: string; name: string; qty: number }[]> } | { error: "CMS_ERROR" }> => {
     const out: Record<string, { code: string; name: string; qty: number }[]> = {};
     for (const cd of list) {

@@ -7,7 +7,7 @@ import { useToast } from "@/components/ui/toast";
 import { okEntry, PAGE_SIZE, rowFromMargin, type Entry } from "./margin-types";
 
 /** 한 번에 묶어 요청하는 세트코드 수 */
-const BATCH = 5;
+const BATCH = 10;
 const msgOf = (e: unknown) => (e instanceof Error ? e.message : "알 수 없는 오류가 났습니다.");
 
 /** 표에 올라간 세트코드·행 데이터와 불러오기·채우기 동작 (원본의 codes / data / open / pg) */

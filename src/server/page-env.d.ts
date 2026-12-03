@@ -11,6 +11,8 @@ declare global {
   function until<A, R>(page: Tab, fn: (arg: A) => R | Promise<R>, arg: A, n?: number, gap?: number): Promise<R | null>;
   function state(page: Tab, ready: () => boolean): Promise<"login" | "ok" | null>;
   function fail(st: "login" | "ok" | null): { error: "SK_LOGIN_REQUIRED" | "SK_TIMEOUT" };
+  /** 사이트(origin)별로 열어 두고 다시 쓰는 API 전용 탭. 처음엔 origin+path 로 연다. */
+  function apiTab(origin: string, path: string): Promise<Tab>;
   function cmsOpen(page: Tab, url: string): Promise<"CMS_LOGIN_REQUIRED" | "TIMEOUT" | null>;
 
   // CMS 페이지(브라우저 안)에 있는 전역들 — 페이지 작업 안에서만 쓴다.

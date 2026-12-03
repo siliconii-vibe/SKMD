@@ -5,6 +5,7 @@ import { isFail, type Fail } from "./aside";
 import * as C from "./cms";
 import * as K from "./sk";
 import * as T from "./thumb";
+import { marginRaw } from "./margin-api";
 import { build, stock as stockCalc } from "@/shared/rules/bundle";
 import { formatName, hasVolume, supplementName } from "@/shared/rules/format";
 import { sumCost } from "@/shared/rules/margin";
@@ -89,31 +90,23 @@ export async function thumb(cd: string): Promise<T.ThumbResult | Fail> {
 }
 
 /**
- * 번들 마진 계산 여러 건 (읽기 전용): 스타일코리안 가격·수기재고 + CMS 구성품 공급가·가용재고·최근 판매량.
- * 코드마다 탭을 여는 대신 단계별로 탭 하나씩만 연다 (CMS 구성 → CMS 단가·재고 → CMS 판매량 → 스타일코리안 목록).
- * 한 번에 10건까지 (Aside 한 번 실행 제한 120초).
+ * 번들 마진 계산 여러 건 (읽기 전용): 스타일코리안 가격·재고 + CMS 구성품 공급가·가용재고·최근 판매량.
+ * 화면을 띄우지 않고 두 사이트의 API 를 직접 병렬 호출한다 (margin-api.ts). 한 번에 10건까지.
  */
 export async function marginMany(input: string[]): Promise<{ rows: Record<string, MarginResponse | Fail> } | Fail> {
   const codes = [...new Set(input.map((c) => c.trim()).filter(Boolean))].slice(0, 10);
-  const c = await C.compsMany(codes);
-  if (isFail(c)) return c;
-  const all = [...new Set(Object.values(c.out).flat().map((x) => x.code))];
-  const info = all.length ? await C.compInfo(all) : { data: {} };
-  if (isFail(info)) return info;
-  const sr = all.length ? await C.salesRecent(all) : { out: {} }; // 최근 14일 온라인 판매수량 (적정재고 계산용)
-  if (isFail(sr)) return sr;
-  const sk = await K.pricesMany(codes.filter((cd) => c.out[cd]?.length));
-  if (isFail(sk)) return sk;
+  const raw = await marginRaw(codes);
+  if (isFail(raw)) return raw;
   const rows: Record<string, MarginResponse | Fail> = {};
   for (const cd of codes) {
-    const cs = c.out[cd] ?? [];
+    const cs = raw.comps[cd] ?? [];
     if (!cs.length) { rows[cd] = { error: "CMPS_NONE" }; continue; }
-    const s = sk.rows[cd];
+    const s = raw.sk[cd];
     if (!s) { rows[cd] = { error: "SK_NONE" }; continue; }
     if ("error" in s) { rows[cd] = { error: s.error, detail: cd }; continue; }
     const comps = cs.map((k) => {
-      const i = info.data[k.code];
-      return { code: k.code, name: k.name, qty: k.qty, ucost: i?.ucost || 0, skAvail: i?.skAvail ?? null, opoAvail: i?.opoAvail ?? null, sales14: sr.out[k.code] ?? 0 };
+      const i = raw.stock[k.code];
+      return { code: k.code, name: k.name, qty: k.qty, ucost: i?.ucost || 0, skAvail: i?.skAvail ?? null, opoAvail: i?.opoAvail ?? null, sales14: raw.sales[k.code] ?? 0 };
     });
     // 적정재고: SK-WH 가용재고와 최근 14일 판매량 기준
     const ideal = stockCalc(comps.map((k) => ({ code: k.code, qty: k.qty })), Object.fromEntries(comps.map((k) => [k.code, { avail: k.skAvail || 0, salesRecent: k.sales14 }])));

@@ -1,16 +1,18 @@
 "use client";
 import * as React from "react";
+import { CircleAlert } from "lucide-react";
 import { Card, EmptyState, InfoHint, Skeleton } from "@/components/ui/misc";
 import { Pagination } from "@/components/ui/pagination";
 import { cn } from "@/lib/utils";
-import type { CalcCtx, Col } from "./margin-calc";
+import { NUM_COLS, type CalcCtx, type Col } from "./margin-calc";
 import { MarginRow } from "./margin-row";
 import { PAGE_SIZE, type Entry } from "./margin-types";
 import { RowMenu, type MenuItem } from "./row-menu";
 import { selectionClip } from "./table-export";
 
 type Props = {
-  codes: string[]; data: Record<string, Entry>; open: ReadonlySet<string>; page: number; pages: number; onPage: (p: number) => void;
+  /** 지금 쪽에서 보여 줄 세트코드(필터·정렬 적용 뒤), 전체 건수, 마진 낮음 기준(비율) */
+  view: string[]; total: number; low: number; data: Record<string, Entry>; open: ReadonlySet<string>; page: number; pages: number; onPage: (p: number) => void;
   cols: Col[]; ctx: CalcCtx; siteLabel: string; useBrand: boolean;
   onToggle: (cd: string) => void; onFill: (cd: string) => void; onExpandAll: () => void; onCollapseAll: () => void;
   onDeal: (sku: string) => void; onPromo: (sku: string, v: number | null) => void; onBrand: (sku: string, v: number | null) => void;
@@ -26,7 +28,7 @@ export function MarginTable(p: Props) {
   const [mark, setMark] = React.useState<{ id: string; after: boolean } | null>(null);
   const [menu, setMenu] = React.useState<{ x: number; y: number; cd: string } | null>(null);
   const closeMenu = React.useCallback(() => setMenu(null), []);
-  const view = p.codes.slice((p.page - 1) * PAGE_SIZE, p.page * PAGE_SIZE);
+  const view = p.view;
   const order: string[] = p.cols.map((c) => c.id);
 
   const isAfter = (e: React.DragEvent<HTMLElement>) => { const r = e.currentTarget.getBoundingClientRect(); return e.clientX > r.left + r.width / 2; };
@@ -39,10 +41,6 @@ export function MarginTable(p: Props) {
     setTimeout(() => wrap.current?.querySelector<HTMLElement>(`th[data-col="${id}"]`)?.focus(), 0);
   };
 
-  if (!p.codes.length) {
-    return <Card><EmptyState small title="표시할 세트코드가 없습니다" desc="세트코드를 입력하고 [불러오기]를 누르거나, 위에서 세트코드 전체조회를 실행하세요." /></Card>;
-  }
-
   const menuEntry = menu ? p.data[menu.cd] : undefined;
   const menuItems: MenuItem[] = menu ? [
     ...(menuEntry?.status === "ok" ? [{ key: "toggle" as const, label: p.open.has(menu.cd) ? "축소" : "확장", run: () => p.onToggle(menu.cd) }] : []),
@@ -52,6 +50,7 @@ export function MarginTable(p: Props) {
 
   return (
     <Card>
+      {view.length === 0 && <EmptyState small title="조건에 맞는 번들이 없습니다" desc="필터나 검색어를 바꿔 보세요." />}
       <div ref={wrap} className="overflow-x-auto"
         onCopy={(e) => { const w = wrap.current; if (!w) return; const c = selectionClip(w, p.data, p.ctx); if (!c) return; e.clipboardData.setData("text/plain", c.text); e.clipboardData.setData("text/html", c.html); e.preventDefault(); }}
         onContextMenu={(e) => {
@@ -66,7 +65,7 @@ export function MarginTable(p: Props) {
               {p.cols.map((col) => (
                 <th key={col.id} data-col={col.id} data-label={col.label} draggable tabIndex={0}
                   title="끌어서 열 순서를 바꿉니다 (키보드: Alt + ← →)"
-                  className={cn(th, "cursor-grab", drag === col.id && "opacity-50",
+                  className={cn(th, "cursor-grab", NUM_COLS.has(col.id) && "text-right", drag === col.id && "opacity-50",
                     mark?.id === col.id && (mark.after ? "shadow-[inset_-3px_0_0_var(--color-nav-active-bar)]" : "shadow-[inset_3px_0_0_var(--color-nav-active-bar)]"))}
                   onDragStart={(e) => { e.dataTransfer.setData("text/plain", col.id); e.dataTransfer.effectAllowed = "move"; setDrag(col.id); }}
                   onDragEnd={() => { setDrag(null); setMark(null); }}
@@ -95,23 +94,32 @@ export function MarginTable(p: Props) {
             {view.map((cd) => {
               const e = p.data[cd];
               if (e?.status === "ok") {
-                return <MarginRow key={cd} row={e.row} cols={p.cols} ctx={p.ctx} open={p.open.has(cd)} onToggle={() => p.onToggle(cd)} onFill={() => p.onFill(cd)} onDeal={p.onDeal} onPromo={p.onPromo} onBrand={p.onBrand} />;
+                return <MarginRow key={cd} row={e.row} cols={p.cols} ctx={p.ctx} low={p.low} open={p.open.has(cd)} onToggle={() => p.onToggle(cd)} onFill={() => p.onFill(cd)} onDeal={p.onDeal} onPromo={p.onPromo} onBrand={p.onBrand} />;
               }
-              const k = p.cols.length + 1;
+              const failed = e?.status === "error";
               return (
-                <tr key={cd} data-sku={cd}>
-                  <td className={td} />
-                  <td className={cn(td, "font-mono text-xs")} data-col="sku">{cd}</td>
-                  <td colSpan={k - 2} className={cn(td, e?.status === "error" && "text-danger")} data-col="name">
-                    {e?.status === "error" ? e.message : <><Skeleton className="w-40" /><span className="visually-hidden">불러오는 중입니다</span></>}
-                  </td>
+                <tr key={cd} data-sku={cd} className={cn(failed && "bg-danger-soft")}>
+                  <td className={cn(td, failed && "shadow-[inset_3px_0_0_var(--color-danger)]")} />
+                  {failed ? (
+                    <>
+                      <td className={cn(td, "font-mono text-xs")} data-col="sku">{cd}</td>
+                      <td className={cn(td, "text-danger")} data-col="name" colSpan={p.cols.length}>
+                        <span className="inline-flex items-center gap-2"><CircleAlert size={14} aria-hidden /><b className="font-semibold">불러오지 못했습니다</b><span>{e.message}</span></span>
+                      </td>
+                    </>
+                  ) : p.cols.map((col) => col.id === "sku" ? <td key={col.id} className={cn(td, "font-mono text-xs")} data-col="sku">{cd}</td> : (
+                    <td key={col.id} className={cn(td, NUM_COLS.has(col.id) && "text-right")} data-col={col.id}>
+                      <Skeleton className={cn(col.id === "name" ? "w-40" : "w-12", NUM_COLS.has(col.id) && "ml-auto")} />
+                      {col.id === "name" && <span className="visually-hidden">불러오는 중입니다</span>}
+                    </td>
+                  ))}
                 </tr>
               );
             })}
           </tbody>
         </table>
       </div>
-      <Pagination page={p.page} pages={p.pages} total={p.codes.length} size={PAGE_SIZE}
+      <Pagination page={p.page} pages={p.pages} total={p.total} size={PAGE_SIZE}
         onPage={(n) => { p.onPage(n); wrap.current?.scrollIntoView({ block: "start" }); }} />
       {menu && <RowMenu x={menu.x} y={menu.y} items={menuItems} onClose={closeMenu} />}
     </Card>

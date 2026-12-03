@@ -5,10 +5,11 @@ import { fillPromo } from "@/lib/api";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/inputs";
-import { Skeleton } from "@/components/ui/misc";
+import { Badge, Skeleton } from "@/components/ui/misc";
 import { useToast } from "@/components/ui/toast";
 import { cn, fmtInt } from "@/lib/utils";
-import { calcRow, promoOf, type CalcCtx, type Col } from "./margin-calc";
+import { calcRow, NUM_COLS, promoOf, type CalcCtx, type Col } from "./margin-calc";
+import { isLowMargin } from "./margin-stats";
 import { CompsPanel } from "./comps-panel";
 import type { Row } from "./margin-types";
 
@@ -16,12 +17,12 @@ const pct = (n: number | null) => (n == null || !Number.isFinite(n) ? "" : Math.
 const td = "border-b border-border px-4 py-2.5 text-sm whitespace-nowrap";
 
 type Props = {
-  row: Row; cols: Col[]; ctx: CalcCtx; open: boolean;
+  row: Row; cols: Col[]; ctx: CalcCtx; open: boolean; low: number;
   onToggle: () => void; onFill: () => void; onDeal: (sku: string) => void;
   onPromo: (sku: string, v: number | null) => void; onBrand: (sku: string, v: number | null) => void;
 };
 
-export function MarginRow({ row, cols, ctx, open, onToggle, onFill, onDeal, onPromo, onBrand }: Props) {
+export function MarginRow({ row, cols, ctx, open, low, onToggle, onFill, onDeal, onPromo, onBrand }: Props) {
   const { toast } = useToast();
   const { lockFor } = useSession();
   const [promoDraft, setPromoDraft] = React.useState<string | null>(null);
@@ -33,6 +34,7 @@ export function MarginRow({ row, cols, ctx, open, onToggle, onFill, onDeal, onPr
   const edited = ctx.promo[row.sku] != null;
   const price = promoOf(ctx, row);
   const costMissing = row.costMissing ?? [];
+  const flag = c.margin != null && c.margin < 0 ? "danger" : isLowMargin(c.margin, low) ? "warning" : null; // 마진 낮은 행 표시
 
   const commitPromo = () => {
     if (promoDraft === null) return;
@@ -73,7 +75,7 @@ export function MarginRow({ row, cols, ctx, open, onToggle, onFill, onDeal, onPr
       <span className="inline-flex items-center gap-1">
         <span className="inline-flex w-28">
           <Input sm type="number" min={0} step={100} aria-label={`${row.sku} 할인가`}
-            className={cn("tabular-nums", (edited || promoDraft !== null) && "border-info font-semibold text-info")}
+            className={cn("text-right tabular-nums", (edited || promoDraft !== null) && "border-info font-semibold text-info")}
             title={edited ? `고친 값입니다 (원래 ${fmtInt(row.price)}). 비우면 원래 가격으로 돌아갑니다.` : "직접 고칠 수 있습니다 (스타일코리안 가격은 바뀌지 않습니다)"}
             value={promoDraft ?? (price == null ? "" : String(Math.round(price)))}
             onChange={(e) => setPromoDraft(e.target.value)} onBlur={commitPromo}
@@ -86,7 +88,7 @@ export function MarginRow({ row, cols, ctx, open, onToggle, onFill, onDeal, onPr
     brand: (
       <span className="inline-flex items-center gap-1">
         <span className="inline-flex w-20">
-          <Input sm type="number" min={0} max={100} step={0.1} className="tabular-nums" aria-label={`${row.sku} 브랜드할인 %`} placeholder={String(ctx.brandAll)}
+          <Input sm type="number" min={0} max={100} step={0.1} className="text-right tabular-nums" aria-label={`${row.sku} 브랜드할인 %`} placeholder={String(ctx.brandAll)}
             title={`비워 두면 위의 브랜드할인 % (${ctx.brandAll}%)가 적용됩니다`}
             value={brandDraft ?? (ctx.brand[row.sku] ?? "").toString()}
             onChange={(e) => setBrandDraft(e.target.value)} onBlur={commitBrand}
@@ -101,7 +103,8 @@ export function MarginRow({ row, cols, ctx, open, onToggle, onFill, onDeal, onPr
     ) : row.filling || row.costing ? <Skeleton className="w-12" /> : row.calcError ? (
       <span title={row.calcError} className="inline-flex text-danger"><CircleAlert size={14} aria-label={row.calcError} /></span>
     ) : "",
-    margin: <span className={cn(c.margin != null && c.margin < 0 && "text-danger")}>{pct(c.margin)}</span>,
+    margin: c.margin == null || !Number.isFinite(c.margin) ? "" : c.margin < 0 ? <Badge tone="danger">{pct(c.margin)} 적자</Badge>
+      : isLowMargin(c.margin, low) ? <Badge tone="warning">{pct(c.margin)} 낮음</Badge> : <span className="font-semibold">{pct(c.margin)}</span>,
     disc: pct(c.disc),
     sales: "", qty: "",
     ideal: (
@@ -116,14 +119,14 @@ export function MarginRow({ row, cols, ctx, open, onToggle, onFill, onDeal, onPr
     <>
       <tr data-sku={row.sku} aria-expanded={open}
         onClick={(e) => { if (e.target instanceof Element && e.target.closest("button,input")) return; onToggle(); }}
-        className="cursor-pointer transition-colors duration-(--dur-fast) hover:bg-row-hover">
-        <td className={cn(td, "w-10 py-2 pr-0 pl-3", open && "shadow-[inset_3px_0_0_var(--color-nav-active-bar)]")}>
+        className={cn("cursor-pointer transition-colors duration-(--dur-fast) hover:bg-row-hover", open && "bg-surface-2")}>
+        <td className={cn(td, "w-10 py-2 pr-0 pl-3", open ? "shadow-[inset_3px_0_0_var(--color-nav-active-bar)]" : flag === "danger" ? "shadow-[inset_3px_0_0_var(--color-danger)]" : flag === "warning" && "shadow-[inset_3px_0_0_var(--color-warning)]")}>
           <Button variant="secondary" size="icon-sm" aria-expanded={open} aria-label={`${row.sku} 구성품 ${open ? "접기" : "펼치기"}`} title={open ? "구성품 접기" : "구성품 펼치기"} onClick={onToggle}>
             <ChevronRight size={16} className={cn("transition-transform duration-(--dur-fast)", open && "rotate-90")} aria-hidden />
           </Button>
         </td>
         {cols.map((col) => (
-          <td key={col.id} data-col={col.id} className={cn(td, "tabular-nums", open && "font-semibold")}>{cells[col.id]}</td>
+          <td key={col.id} data-col={col.id} className={cn(td, "tabular-nums", NUM_COLS.has(col.id) && "text-right", open && "font-semibold")}>{cells[col.id]}</td>
         ))}
       </tr>
       {open && (

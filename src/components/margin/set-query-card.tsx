@@ -1,13 +1,15 @@
 "use client";
 import * as React from "react";
+import { ChevronDown } from "lucide-react";
 import { ApiError, getSetJob, startSetJob } from "@/lib/api";
 import { ERR } from "@/shared/errors";
 import type { SetJobRow } from "@/shared/types";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
 import { Segmented, ToggleGroup } from "@/components/ui/inputs";
-import { Card, CardHead } from "@/components/ui/misc";
+import { Card } from "@/components/ui/misc";
 import { useToast } from "@/components/ui/toast";
+import { cn } from "@/lib/utils";
 import { BrandCombo } from "./brand-combo";
 import { isMode, isSale, usePersisted, type QueryMode, type SaleSel } from "./use-persisted";
 
@@ -24,6 +26,7 @@ export function SetQueryCard({ onJob, canCalc, calcRunning, onCalcAll }: Props) 
   const [sale, setSale] = usePersisted<SaleSel>("mg:sale", DEFAULT_SALE, isSale);
   const [brandSel, setBrandSel] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const [expanded, setExpanded] = React.useState(false);
   const [prog, setProg] = React.useState("");
   const alive = React.useRef(true);
   const polling = React.useRef(false);
@@ -83,23 +86,35 @@ export function SetQueryCard({ onJob, canCalc, calcRunning, onCalcAll }: Props) 
     ?? (!sale.Y && !sale.N ? "판매중 Y 또는 N을 하나 이상 켜 주세요." : null)
     ?? (mode === "brand" && !brandSel ? "브랜드를 입력하고 목록에서 골라 주세요." : null);
 
+  const summary = (mode === "brand" ? (brandSel ? `브랜드 ${brandSel}` : "브랜드별") : "전체") + " · 판매중 " + (sale.Y && sale.N ? "Y·N" : sale.Y ? "Y" : sale.N ? "N" : "없음");
+
   return (
     <Card>
-      <CardHead title="세트코드 조회" />
-      <div className="space-y-3 p-4">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-          <Segmented<QueryMode> label="조회 방식" value={mode} onChange={setMode} options={[{ value: "all", label: "전체조회" }, { value: "brand", label: "브랜드별 조회" }]} />
-          {mode === "brand" && <BrandCombo selected={brandSel} onSelect={setBrandSel} />}
-          <div className="flex items-center gap-3">
-            <span className="text-sm font-semibold text-text">판매중</span>
-            <ToggleGroup label="판매중" items={(["Y", "N"] as const).map((v) => ({ key: v, label: v, on: sale[v], toggle: () => setSale({ ...sale, [v]: !sale[v] }) }))} />
-          </div>
-          <Button variant="primary" loading={busy} lockedReason={runReason} onClick={() => void run()}>{mode === "brand" ? "브랜드 조회" : "세트코드 전체조회"}</Button>
-          {canCalc && <Button variant="outline" lockedReason={lockFor(["cms", "sk"])} onClick={onCalcAll}>{calcRunning ? "중지" : "전체 계산"}</Button>}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold text-text">코드를 모르면 전체조회</h2>
+          <p className="text-xs text-muted">스타일코리안 수기관리 Y이면서 CMS 세트상품인 코드를 모두 찾습니다. <span className="font-semibold text-text-2">{summary}</span></p>
         </div>
-        <p className="text-xs text-muted">스타일코리안 어드민에서 수기관리가 Y이고, CMS 상품구분이 세트상품인 코드를 모두 찾습니다. Y·N을 함께 누를 수 있고, 다시 누르면 해제됩니다. 판매중 Y는 어드민 상품관리에서 판매 ON인 상품입니다. 처음에는 몇 분 걸립니다.</p>
-        <p role="status" aria-live="polite" className="min-h-5 text-sm text-text-2">{prog}</p>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="ghost" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}><ChevronDown size={13} className={cn("transition-transform duration-(--dur-fast)", expanded && "rotate-180")} aria-hidden />조회 옵션</Button>
+          {canCalc && <Button size="sm" variant="outline" lockedReason={lockFor(["cms", "sk"])} onClick={onCalcAll}>{calcRunning ? "중지" : "전체 계산"}</Button>}
+          <Button size="sm" variant="secondary" loading={busy} lockedReason={runReason} onClick={() => void run()}>{mode === "brand" ? "브랜드 조회" : "세트코드 전체조회"}</Button>
+        </div>
       </div>
+      {expanded && (
+        <div className="space-y-3 border-t border-border px-4 py-3">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+            <Segmented<QueryMode> sm label="조회 방식" value={mode} onChange={setMode} options={[{ value: "all", label: "전체조회" }, { value: "brand", label: "브랜드별 조회" }]} />
+            {mode === "brand" && <BrandCombo selected={brandSel} onSelect={setBrandSel} />}
+            <div className="flex items-center gap-3">
+              <span className="text-sm font-semibold text-text">판매중</span>
+              <ToggleGroup sm label="판매중" items={(["Y", "N"] as const).map((v) => ({ key: v, label: v, on: sale[v], toggle: () => setSale({ ...sale, [v]: !sale[v] }) }))} />
+            </div>
+          </div>
+          <p className="text-xs text-muted">Y·N을 함께 누를 수 있고, 다시 누르면 해제됩니다. 판매중 Y는 어드민 상품관리에서 판매 ON인 상품입니다. 처음에는 몇 분 걸립니다.</p>
+        </div>
+      )}
+      {prog && <p role="status" aria-live="polite" className="border-t border-border px-4 py-2 text-sm text-text-2">{prog}</p>}
     </Card>
   );
 }

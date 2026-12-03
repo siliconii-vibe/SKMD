@@ -1,8 +1,7 @@
 import "server-only";
-// 운영자 상태: Aside(CLI 계정 + 브라우저 연결) · CMS · 스타일코리안 로그인. 15초 보관한다.
-//  - CMS: 로그인 없이 cms 주소에 들어가면 auth.siliconii.com 으로 이동한다 → 이동하면 로그인 필요.
-//  - 스타일코리안: 어드민 HTML 은 로그아웃이어도 200 이고 화면 JS 가 "로그인이 필요합니다"를 그린다 → Aside 탭으로 화면을 그린 뒤
-//    '로그인이 필요합니다' 문구(로그인 필요) 또는 '상품 목록 (N건)'(로그인됨)을 본다. 그릴 때까지 기다려 오판하지 않는다.
+// 운영자 상태: Aside(CLI 계정 + 브라우저 연결) · CMS · 스타일코리안 로그인. 15초(로그인됨은 2분) 보관한다.
+//  - CMS: 로그인 없이 API 를 부르면 auth.siliconii.com 으로 이동한다(JSON 아님) → 로그인 필요.
+//  - 스타일코리안: 어드민 HTML 은 로그아웃이어도 200 이라 화면 대신 /api/v2/admin/auth/me 의 응답 코드로 본다.
 // 긴 작업이 돌고 있으면 새 탭을 열지 않고 마지막 확인 값을 쓴다(작업 도중 로그인이 풀리면 그 작업이 해당 오류로 끝나며 값을 고친다).
 import { z } from "zod";
 import { isBusy, isFail, runInTab } from "./aside";
@@ -33,20 +32,35 @@ async function checkAside(): Promise<void> {
 const siteSchema = z.object({ cms: z.enum(["ok", "login", "error"]).optional(), sk: z.enum(["ok", "login", "error"]).optional() });
 
 async function checkSites(sites: Site[]): Promise<void> {
+  // 화면을 그리지 않고 API 로 확인한다 (API 전용 탭 재사용):
+  //  CMS: 로그인 없이 부르면 인증 서버로 이동해 JSON 이 아니다 / 스타일코리안: /api/v2/admin/auth/me 가 200 이면 로그인됨, 401·403 이면 로그인 필요
   const r = await runInTab({
-    url: "about:blank", args: { cms: sites.includes("cms"), sk: sites.includes("sk") }, schema: siteSchema, title: "로그인 확인",
-    job: async (t, A) => {
+    url: "about:blank", noTab: true, args: { cms: sites.includes("cms"), sk: sites.includes("sk") }, schema: siteSchema, title: "로그인 확인",
+    job: async (_t, A) => {
       const out: { cms?: "ok" | "login" | "error"; sk?: "ok" | "login" | "error" } = {};
-      if (A.cms) {
-        const e = await cmsOpen(t, CMS + "/Code/ProdList");
-        out.cms = e === null ? "ok" : e === "CMS_LOGIN_REQUIRED" ? "login" : "error";
-      }
-      if (A.sk) {
-        await t.goto(BASE, { waitUntil: "domcontentloaded" });
-        // 로그인 안내 문구도, 로그인 후 화면('상품 목록 (N건)')도 없으면 아직 안 그려진 것 → 계속 기다린다. 비밀번호 입력칸이 보이면 로그인 필요.
-        const st = await state(t, () => /상품 목록\s*\(\s*[\d,]+\s*건/.test(document.body.innerText) && !document.querySelector('input[type="password"]'));
-        out.sk = st === "ok" ? "ok" : st === "login" ? "login" : "error";
-      }
+      await Promise.all([
+        (async () => {
+          if (!A.cms) return;
+          const tab = await apiTab(CMS, "/favicon.ico");
+          out.cms = await tab.evaluate(async () => {
+            try {
+              const r = await fetch("/Sys/GetList?sp_name=USP_PROD&sp_mode=R07&prod_cd=_", { credentials: "include", headers: { "X-Requested-With": "XMLHttpRequest" } });
+              if (!r.url.startsWith(location.origin + "/")) return "login" as const;
+              try { await r.json(); return "ok" as const; } catch { return "login" as const; }
+            } catch { return "error" as const; }
+          });
+        })(),
+        (async () => {
+          if (!A.sk) return;
+          const tab = await apiTab(SK, "/api/v2/admin/auth/me");
+          out.sk = await tab.evaluate(async () => {
+            try {
+              const r = await fetch("/api/v2/admin/auth/me", { credentials: "include" });
+              return r.ok ? "ok" as const : r.status === 401 || r.status === 403 ? "login" as const : "error" as const;
+            } catch { return "error" as const; }
+          });
+        })(),
+      ]);
       return out;
     },
   });

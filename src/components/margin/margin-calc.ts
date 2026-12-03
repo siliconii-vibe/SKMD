@@ -39,3 +39,6 @@ export function buildColumns(o: { site: number; useBrand: boolean; showIdeal: bo
   });
   return order.flatMap((id) => { const c = vis.find((x) => x.id === id); return c ? [{ id: c.id, label: c.label }] : []; });
 }
+
+/** 숫자 열: 머리글·칸을 오른쪽으로 맞춘다 */
+export const NUM_COLS: ReadonlySet<string> = new Set(["msrp", "price", "brand", "coupon", "cost", "margin", "disc", "sales", "qty", "ideal"]);

@@ -100,6 +100,8 @@ function prelude(): string {
   const until = async (page, fn, arg, n = 60, gap = 300) => { for (let i = 0; i < n; i++) { try { const v = await page.evaluate(fn, arg); if (v) return v; } catch {} await sleep(gap); } return null; };
   const state = async (page, ready) => { for (let i = 0; i < 60; i++) { if (await until(page, () => /로그인이 필요합니다/.test(document.body.innerText), null, 1, 0)) return 'login'; if (await until(page, ready, null, 1)) return 'ok'; } return null; };
   const fail = (st) => ({ error: st === 'login' ? 'SK_LOGIN_REQUIRED' : 'SK_TIMEOUT' });
+  // API 전용 탭: 사이트마다 하나를 열어 두고 다음 작업에서도 다시 쓴다 (화면을 그리지 않고 같은 출처에서 fetch 만 한다)
+  const apiTab = async (origin, path) => { const m = (globalThis.__skmdApi ??= {}); const x = m[origin]; if (x) { try { if (x.url().startsWith(origin)) { await x.evaluate(() => 1); return x; } } catch {} m[origin] = null; } const n = await openTab(origin + path); m[origin] = n; return n; };
   const cmsOpen = async (page, url) => { await page.goto(url, { waitUntil: 'domcontentloaded' }); for (let i = 0; i < 40; i++) { if (!page.url().startsWith(CMS + '/')) return 'CMS_LOGIN_REQUIRED'; if (await until(page, () => document.readyState === 'complete' && !!window.jQuery && jQuery.active === 0, null, 1)) return null; } return 'TIMEOUT'; };
 `;
 }
@@ -116,6 +118,8 @@ export type RunOptions<A, R, H> = {
   title?: string;
   /** 대기열을 거치지 않는다 (이미 대기열 안에서 도는 작업용) */
   direct?: boolean;
+  /** 작업용 탭을 열지 않는다 (작업 함수가 apiTab 으로 API 전용 탭만 쓴다. t 는 쓰지 않는다) */
+  noTab?: boolean;
 };
 
 const failSchema = z.object({ error: z.string(), detail: z.string().optional() });
@@ -136,7 +140,7 @@ export async function runInTab<A, R, H = object>(o: RunOptions<A, R, H>): Promis
   const H = ${helpersSource(o.helpers)};
   const __f = (${o.job.toString()});
   let t = null, __out;
-  try { t = await openTab(${JSON.stringify(o.url)}); __out = await __f(t, A, H); }
+  try { ${o.noTab ? "" : `t = await openTab(${JSON.stringify(o.url)}); `}__out = await __f(t, A, H); }
   catch (e) { ${shot} __out = { error: 'ASIDE_ERROR', detail: String((e && e.message) || e).slice(0, 200) }; }
   finally { if (t) { try { await closeTab(t); } catch {} } }
   console.log('@@RESULT@@' + encodeURIComponent(JSON.stringify(__out === undefined ? null : __out)) + '@@END@@');
