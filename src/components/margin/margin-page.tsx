@@ -151,7 +151,7 @@ export function MarginPage() {
             {table && (
               <p className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-muted">
                 <span className="inline-flex items-center gap-1.5"><Search size={12} aria-hidden /><Kbd>/</Kbd> 입력창으로 이동</span>
-                <span className="inline-flex items-center gap-1.5"><Kbd>Ctrl</Kbd>/<Kbd>⌘</Kbd> + <Kbd>Enter</Kbd> 불러오기</span>
+                <span className="inline-flex items-center gap-1.5"><Kbd>Ctrl</Kbd> + <Kbd>Enter</Kbd> 불러오기</span>
                 <span className="inline-flex items-center gap-1.5"><Kbd>↑</Kbd><Kbd>↓</Kbd> 행 이동 · <Kbd>Enter</Kbd> 상세</span>
               </p>
             )}

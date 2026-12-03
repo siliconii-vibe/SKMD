@@ -32,7 +32,7 @@ type Props = {
   id: string;
 };
 
-/** 칩(토큰) 입력: 붙여넣기·Enter·쉼표로 코드를 칩으로 바꾸고, Ctrl/⌘+Enter 로 바로 실행한다 (테두리는 바깥 명령 바가 그린다) */
+/** 칩(토큰) 입력: 붙여넣기·Enter·쉼표로 코드를 칩으로 바꾸고, Ctrl+Enter 로 바로 실행한다 (테두리는 바깥 명령 바가 그린다) */
 export function CodeInput({ codes, onChange, onRun, tone, onNote, inputRef, compact, id }: Props) {
   const [text, setText] = React.useState("");
 
