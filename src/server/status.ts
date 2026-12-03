@@ -20,7 +20,8 @@ type Store = { aside: AsideInfo & { at: number }; cms: { s: SiteState; at: numbe
 const g = globalThis as unknown as { __bmStatus?: Store };
 const S: Store = (g.__bmStatus ??= { aside: { state: "down", detail: "아직 확인하지 않았습니다.", at: 0 }, cms: { s: "check", at: 0 }, sk: { s: "check", at: 0 }, pending: null });
 
-const fresh = (at: number) => Date.now() - at < TTL;
+const OK_TTL = 120_000; // 로그인됨은 2분 믿는다 (작업 도중 로그인이 풀리면 그 작업이 로그인 오류로 끝나며 바로 고친다)
+const fresh = (at: number, ok = false) => Date.now() - at < (ok ? OK_TTL : TTL);
 
 async function checkAside(): Promise<void> {
   const st = await runAside(["account", "status"]);
@@ -60,7 +61,7 @@ export async function getStatus(o: { force?: boolean; sites?: Site[] } = {}): Pr
   const run = (async () => {
     if (o.force || !fresh(S.aside.at)) await checkAside();
     if (S.aside.state === "ok" && !isBusy()) {
-      const stale = want.filter((s) => o.force || !fresh(S[s].at));
+      const stale = want.filter((s) => o.force || !fresh(S[s].at, S[s].s === "ok"));
       if (stale.length) await checkSites(stale);
     }
     if (S.aside.state !== "ok") for (const s of want) S[s] = { s: "check", at: 0 };

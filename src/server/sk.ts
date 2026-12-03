@@ -176,21 +176,24 @@ const listRowSchema = z.object({ sku: z.string(), name: z.string(), price: z.num
 const listSchema = z.object({ total: z.number().nullable(), rows: z.array(listRowSchema) });
 type ListArgs = { onSale: string; q: string | null; field: string | null; from: number; to: number };
 
+/** 상품 목록 표의 행을 읽는다 (페이지 안에서 실행 — 바깥 변수를 쓰지 않는다) */
+function listRows() {
+  const won = (s: string) => { const m = /₩\s*([\d,]+)/g, a: number[] = []; let x: RegExpExecArray | null; while ((x = m.exec(s))) a.push(Number((x[1] ?? "").replace(/,/g, ""))); return a; };
+  return [...document.querySelectorAll("table tbody tr")].map((r) => {
+    const sku = [...r.querySelectorAll("button")].map((b) => (b.textContent ?? "").trim()).find((x) => /^[A-Za-z0-9][A-Za-z0-9_.-]{2,}$/.test(x) && !/^\d+$/.test(x));
+    const cells = [...r.querySelectorAll("td")].map((c) => c.innerText.replace(/\s+/g, " ").trim()), pr = cells.map(won).find((a) => a.length >= 1) || [], st = cells.map((c) => /^([\d,]+)\s*\/\s*([\d,]+)$/.exec(c)).find(Boolean);
+    const a = [...r.querySelectorAll("a")].find((x) => /\/admin\/products\/\d+\/edit/.test(x.getAttribute("href") || ""));
+    const href = a ? a.getAttribute("href") : null;
+    return sku ? { sku, name: (cells[1] || "").replace(sku, "").replace(/(\s+TD)?\s+\d{9,}\s*$/, "").trim(), price: pr[0] ?? null, msrp: pr[1] ?? null, stock: st ? Number((st[2] ?? "").replace(/,/g, "")) : null, id: href ? ((href.match(/\d+/) ?? [])[0] ?? null) : null } : null;
+  }).filter((x): x is NonNullable<typeof x> => x !== null);
+}
+
 function listPages(o: ListArgs) {
   return runInTab({
-    url: "about:blank", args: o, schema: listSchema, title: "스타일코리안 상품 목록",
-    job: async (t, A) => {
+    url: "about:blank", args: o, schema: listSchema, title: "스타일코리안 상품 목록", helpers: { rows: listRows },
+    job: async (t, A, H) => {
       const qs = (p: number) => `?limit=100&isManualStock=true&isOnSale=${A.onSale}` + (A.q ? `&q=${encodeURIComponent(A.q)}` + (A.field ? `&searchField=${A.field}` : "") : "") + (p > 1 ? `&page=${p}` : "");
-      const parse = () => t.evaluate(() => {
-        const won = (s: string) => { const m = /₩\s*([\d,]+)/g, a: number[] = []; let x: RegExpExecArray | null; while ((x = m.exec(s))) a.push(Number((x[1] ?? "").replace(/,/g, ""))); return a; };
-        return [...document.querySelectorAll("table tbody tr")].map((r) => {
-          const sku = [...r.querySelectorAll("button")].map((b) => (b.textContent ?? "").trim()).find((x) => /^[A-Za-z0-9][A-Za-z0-9_.-]{2,}$/.test(x) && !/^\d+$/.test(x));
-          const cells = [...r.querySelectorAll("td")].map((c) => c.innerText.replace(/\s+/g, " ").trim()), pr = cells.map(won).find((a) => a.length >= 1) || [], st = cells.map((c) => /^([\d,]+)\s*\/\s*([\d,]+)$/.exec(c)).find(Boolean);
-          const a = [...r.querySelectorAll("a")].find((x) => /\/admin\/products\/\d+\/edit/.test(x.getAttribute("href") || ""));
-          const href = a ? a.getAttribute("href") : null;
-          return sku ? { sku, name: (cells[1] || "").replace(sku, "").replace(/(\s+TD)?\s+\d{9,}\s*$/, "").trim(), price: pr[0] ?? null, msrp: pr[1] ?? null, stock: st ? Number((st[2] ?? "").replace(/,/g, "")) : null, id: href ? ((href.match(/\d+/) ?? [])[0] ?? null) : null } : null;
-        }).filter((x): x is NonNullable<typeof x> => x !== null);
-      });
+      const parse = () => t.evaluate(H.rows);
       const load = async (p: number) => {
         for (let k = 0; k < 2; k++) {
           await t.goto(BASE + qs(p), { waitUntil: "domcontentloaded" });
@@ -212,6 +215,31 @@ function listPages(o: ListArgs) {
         if (p === A.from && to > Math.ceil(r.total / 100)) to = Math.max(A.from, Math.ceil(r.total / 100));
       }
       return out;
+    },
+  });
+}
+
+const manySchema = z.object({ rows: z.record(z.string(), z.union([listRowSchema, z.object({ error: z.enum(["SK_NONE", "SK_MANY"]) })])) });
+/** 여러 SKU의 이름·판매가·시중가·수기재고를 탭 하나로 읽는다 (상품 목록 검색 결과, 읽기 전용). Aside 실행 제한 때문에 한 번에 10건 안팎으로 부른다. */
+export function pricesMany(codes: string[]) {
+  return runInTab({
+    url: "about:blank", args: { codes }, schema: manySchema, title: "스타일코리안 가격 읽기", helpers: { rows: listRows },
+    job: async (t, A, H) => {
+      const rows: Record<string, z.infer<typeof listRowSchema> | { error: "SK_NONE" | "SK_MANY" }> = {};
+      const one = async (tab: typeof t, code: string): Promise<{ error: "SK_LOGIN_REQUIRED" | "SK_TIMEOUT" } | null> => {
+        await tab.goto(BASE + "?limit=100&isOnSale=all&q=" + encodeURIComponent(code), { waitUntil: "domcontentloaded" });
+        const st = await state(tab, () => /상품 목록\s*\(\s*[\d,]+\s*건/.test(document.body.innerText));
+        if (st !== "ok") return fail(st);
+        let prev = "", same = 0;
+        for (let i = 0; i < 40 && same < 3; i++) { const s = await tab.evaluate(() => ((document.querySelector("main") as HTMLElement | null) || { innerText: "" }).innerText); same = s === prev ? same + 1 : 0; prev = s; await sleep(250); }
+        if (same < 3) return { error: "SK_TIMEOUT" };
+        const hit = (await tab.evaluate(H.rows)).filter((r) => r.sku === code);
+        const h0 = hit[0];
+        rows[code] = hit.length === 1 && h0 ? h0 : { error: hit.length ? "SK_MANY" : "SK_NONE" };
+        return null;
+      };
+      for (const code of A.codes) { const e = await one(t, code); if (e) return e; }
+      return { rows };
     },
   });
 }

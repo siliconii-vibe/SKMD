@@ -5,7 +5,7 @@ import { isFail, type Fail } from "./aside";
 import * as C from "./cms";
 import * as K from "./sk";
 import * as T from "./thumb";
-import { build, num, stock as stockCalc } from "@/shared/rules/bundle";
+import { build, stock as stockCalc } from "@/shared/rules/bundle";
 import { formatName, hasVolume, supplementName } from "@/shared/rules/format";
 import { sumCost } from "@/shared/rules/margin";
 import type { BundlePart, BundleResponse, MarginResponse } from "@/shared/types";
@@ -88,27 +88,46 @@ export async function thumb(cd: string): Promise<T.ThumbResult | Fail> {
   try { return await T.compose(items); } catch (e) { return { error: "THUMB", detail: (e instanceof Error ? e.message : String(e)).slice(0, 80) }; }
 }
 
-/** 번들 마진 계산 1건: 스타일코리안 가격·수기재고 + CMS 구성품 공급가·가용재고 (읽기 전용). 여러 건은 화면이 하나씩 순서대로 요청한다. */
-export async function margin(cd: string): Promise<MarginResponse | Fail> {
-  const c = await C.cmps(cd);
+/**
+ * 번들 마진 계산 여러 건 (읽기 전용): 스타일코리안 가격·수기재고 + CMS 구성품 공급가·가용재고·최근 판매량.
+ * 코드마다 탭을 여는 대신 단계별로 탭 하나씩만 연다 (CMS 구성 → CMS 단가·재고 → CMS 판매량 → 스타일코리안 목록).
+ * 한 번에 10건까지 (Aside 한 번 실행 제한 120초).
+ */
+export async function marginMany(input: string[]): Promise<{ rows: Record<string, MarginResponse | Fail> } | Fail> {
+  const codes = [...new Set(input.map((c) => c.trim()).filter(Boolean))].slice(0, 10);
+  const c = await C.compsMany(codes);
   if (isFail(c)) return c;
-  if (!c.rows.length) return { error: "CMPS_NONE" };
-  const sk = await K.read(cd); // 스타일코리안에 올라간 번들 (이름·판매가·시중가·수기재고)
-  if (isFail(sk)) return { ...sk, detail: cd };
-  const codes = c.rows.map((r) => String(r.prod_cd).trim());
-  const info = await C.compInfo(codes);
+  const all = [...new Set(Object.values(c.out).flat().map((x) => x.code))];
+  const info = all.length ? await C.compInfo(all) : { data: {} };
   if (isFail(info)) return info;
-  const sr = await C.salesRecent(codes); // 최근 14일 온라인 판매수량 (적정재고 계산용)
+  const sr = all.length ? await C.salesRecent(all) : { out: {} }; // 최근 14일 온라인 판매수량 (적정재고 계산용)
   if (isFail(sr)) return sr;
-  const comps = c.rows.map((r) => {
-    const code = String(r.prod_cd).trim();
-    const i = info.data[code];
-    return { code, name: r.prod_nm || "", qty: Number(r.qty) || 0, ucost: i?.ucost || 0, skAvail: i?.skAvail ?? null, opoAvail: i?.opoAvail ?? null, sales14: sr.out[code] ?? 0 };
-  });
-  // 적정재고: SK-WH 가용재고와 최근 14일 판매량 기준
-  const ideal = stockCalc(comps.map((k) => ({ code: k.code, qty: k.qty })), Object.fromEntries(comps.map((k) => [k.code, { avail: k.skAvail || 0, salesRecent: k.sales14 }])));
-  return {
-    sku: cd, name: sk.it_name, msrp: num(sk.it_cust_price), price: num(sk.it_price), stock: num(sk.it_stock_qty), ideal: ideal.qty, idealBy: ideal.by,
-    cost: sumCost(comps), costMissing: comps.filter((x) => !x.ucost).map((x) => x.code), comps,
-  };
+  const sk = await K.pricesMany(codes.filter((cd) => c.out[cd]?.length));
+  if (isFail(sk)) return sk;
+  const rows: Record<string, MarginResponse | Fail> = {};
+  for (const cd of codes) {
+    const cs = c.out[cd] ?? [];
+    if (!cs.length) { rows[cd] = { error: "CMPS_NONE" }; continue; }
+    const s = sk.rows[cd];
+    if (!s) { rows[cd] = { error: "SK_NONE" }; continue; }
+    if ("error" in s) { rows[cd] = { error: s.error, detail: cd }; continue; }
+    const comps = cs.map((k) => {
+      const i = info.data[k.code];
+      return { code: k.code, name: k.name, qty: k.qty, ucost: i?.ucost || 0, skAvail: i?.skAvail ?? null, opoAvail: i?.opoAvail ?? null, sales14: sr.out[k.code] ?? 0 };
+    });
+    // 적정재고: SK-WH 가용재고와 최근 14일 판매량 기준
+    const ideal = stockCalc(comps.map((k) => ({ code: k.code, qty: k.qty })), Object.fromEntries(comps.map((k) => [k.code, { avail: k.skAvail || 0, salesRecent: k.sales14 }])));
+    rows[cd] = {
+      sku: cd, name: s.name, msrp: s.msrp, price: s.price, stock: s.stock, ideal: ideal.qty, idealBy: ideal.by,
+      cost: sumCost(comps), costMissing: comps.filter((x) => !x.ucost).map((x) => x.code), comps,
+    };
+  }
+  return { rows };
+}
+
+/** 번들 마진 계산 1건 */
+export async function margin(cd: string): Promise<MarginResponse | Fail> {
+  const r = await marginMany([cd]);
+  if (isFail(r)) return r;
+  return r.rows[cd] ?? { error: "NOT_FOUND" };
 }

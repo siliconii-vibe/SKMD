@@ -4,6 +4,7 @@ import { build, stock, num } from "./bundle";
 import { formatName, hasVolume, supplementName } from "./format";
 import { calcMargin, sumCost } from "./margin";
 import { detectMime, expandThumbItems } from "./thumb";
+import { prefixGroups } from "./prefix";
 import type { BundlePart, StockInfo } from "../types";
 
 // fixtures/baseline-rules.json = 기준 구현이 낸 입력·기대값 (규칙을 바꾸면 의도한 변경인지 확인하고 갱신한다).
@@ -73,5 +74,20 @@ describe("숫자·마진·썸네일 보조 규칙", () => {
     expect(detectMime(Buffer.from([0xff, 0xd8, 0xff, 0xe0]))).toBe("image/jpeg");
     expect(detectMime(Buffer.from([0x89, 0x50, 0x4e, 0x47]))).toBe("image/png");
     expect(detectMime(Buffer.from("RIFF1234WEBPxxxx"))).toBe("image/webp");
+  });
+});
+
+describe("앞부분 묶음 조회 (prefixGroups)", () => {
+  it("첫 하이픈까지 같은 코드는 공통 앞부분으로 묶는다", () => {
+    expect(prefixGroups(["ANSM99-SCMW", "ANSM99-SCIG", "ANSM99-SCZ", "VTP24-M", "JSMSM10-A", "JSMSM11-B", "PLAIN"])).toEqual([
+      { prefix: "ANSM99-SC", codes: ["ANSM99-SCMW", "ANSM99-SCIG", "ANSM99-SCZ"] },
+      { prefix: "VTP24-M", codes: ["VTP24-M"] },
+      { prefix: "JSMSM10-A", codes: ["JSMSM10-A"] },
+      { prefix: "JSMSM11-B", codes: ["JSMSM11-B"] },
+      { prefix: "PLAIN", codes: ["PLAIN"] },
+    ]);
+  });
+  it("같은 코드는 한 번만 넣는다", () => {
+    expect(prefixGroups(["A-1", "A-1", "A-12"])).toEqual([{ prefix: "A-1", codes: ["A-1", "A-12"] }]);
   });
 });

@@ -85,6 +85,9 @@ export type MarginResponse = {
   cost: number; costMissing: string[]; comps: MarginComp[];
 };
 
+/** 마진 여러 건 응답: 코드마다 결과 또는 실패 사유 */
+export type MarginManyResponse = { rows: Record<string, MarginResponse | { error: string; detail?: string | undefined }> };
+
 export type CostsRow = { cost: number; costMissing: string[]; comps: { code: string; name: string; qty: number; ucost: number }[]; none: boolean };
 export type CostsResponse = { rows: Record<string, CostsRow> };
 

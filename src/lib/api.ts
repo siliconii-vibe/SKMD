@@ -1,7 +1,7 @@
 // 브라우저 쪽에서 서버를 부르는 타입 붙은 함수들. 화면은 여기 있는 함수로만 서버를 부른다.
 import { errorMessage, isErrorCode, type ErrorCode } from "@/shared/errors";
 import type {
-  BrandsResponse, JobView, CmpsResponse, CostsResponse, DetailResponse, MarginResponse, ProductsResponse, PromoResponse, SetJobState,
+  BrandsResponse, JobView, CmpsResponse, CostsResponse, DetailResponse, MarginManyResponse, MarginResponse, ProductsResponse, PromoResponse, SetJobState,
 } from "@/shared/types";
 
 export class ApiError extends Error {
@@ -65,6 +65,7 @@ export const getProducts = (registrant: string, page: number, o: { refresh?: boo
 export const getDetail = (cd: string) => request<DetailResponse>(`/api/detail?${q({ prod_cd: cd })}`);
 export const getCmps = (cd: string) => request<CmpsResponse>(`/api/cmps?${q({ prod_cd: cd })}`);
 export const getMargin = (cd: string) => request<MarginResponse>(`/api/margin?${q({ prod_cd: cd })}`);
+export const getMarginMany = (codes: string[]) => request<MarginManyResponse>(`/api/margin?${q({ codes: codes.join(",") })}`);
 export const getCosts = (codes: string[]) => request<CostsResponse>(`/api/costs?${q({ codes: codes.join(",") })}`);
 export const getBrands = (query: string) => request<BrandsResponse>(`/api/brands?${q({ q: query })}`);
 export const startSetJob = (o: { onSale: "true" | "false" | "all"; brand?: string }) =>

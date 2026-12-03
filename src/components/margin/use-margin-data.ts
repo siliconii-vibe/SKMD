@@ -1,10 +1,13 @@
 "use client";
 import * as React from "react";
-import { getCosts, getMargin } from "@/lib/api";
+import { getCosts, getMargin, getMarginMany } from "@/lib/api";
+import { errorMessage } from "@/shared/errors";
 import type { CostsRow, SetJobRow } from "@/shared/types";
 import { useToast } from "@/components/ui/toast";
 import { okEntry, PAGE_SIZE, rowFromMargin, type Entry } from "./margin-types";
 
+/** 한 번에 묶어 요청하는 세트코드 수 */
+const BATCH = 5;
 const msgOf = (e: unknown) => (e instanceof Error ? e.message : "알 수 없는 오류가 났습니다.");
 
 /** 표에 올라간 세트코드·행 데이터와 불러오기·채우기 동작 (원본의 codes / data / open / pg) */
@@ -101,16 +104,31 @@ export function useMarginData() {
     list.forEach((c) => { init[c] = { status: "loading" }; });
     commit(init);
     let errors = 0;
-    for (const cd of list) {
+    // 여러 건을 묶어 한 번에 요청한다 (서버가 단계별로 탭 하나씩만 연다). 묶음이 끝날 때마다 행이 채워진다.
+    for (let i = 0; i < list.length; i += BATCH) {
       if (!alive.current) return;
-      try { put(cd, okEntry(rowFromMargin(await getMargin(cd)))); } catch (err) { errors++; put(cd, { status: "error", message: msgOf(err) }); }
+      const part = list.slice(i, i + BATCH);
+      try {
+        const r = await getMarginMany(part);
+        const next = { ...dataRef.current };
+        for (const cd of part) {
+          const x = r.rows[cd];
+          if (x && !("error" in x)) next[cd] = okEntry(rowFromMargin(x));
+          else { errors++; next[cd] = { status: "error", message: errorMessage(x?.error, x?.detail) }; }
+        }
+        commit(next);
+      } catch (err) {
+        const next = { ...dataRef.current };
+        part.forEach((cd) => { errors++; next[cd] = { status: "error", message: msgOf(err) }; });
+        commit(next);
+      }
     }
     if (!alive.current) return;
     setLoading(false);
     if (!list.length) toast("세트코드를 입력해 주세요.", "error");
     else if (errors) toast(`${list.length}건 중 ${errors}건을 불러오지 못했습니다. 표의 해당 행에서 이유를 확인하세요.`, "error");
     else toast(`${list.length}건 조회를 마쳤습니다.`, "success");
-  }, [loading, commit, put, toast]);
+  }, [loading, commit, toast]);
 
   /** 세트코드 전체조회 결과를 표에 채운다 (partial 행) */
   const applyJob = React.useCallback((rows: SetJobRow[]) => {
